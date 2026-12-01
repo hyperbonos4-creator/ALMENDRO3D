@@ -7,7 +7,7 @@ import { buildWorld, LEVY, FLOORS, FLABEL, pipH } from './interior.js';
 import { carParts, motoParts, vehicleMaterials, mergeVehicles, CAR_TYPES } from './vehicles.js';
 import { textTex } from './tex.js';
 import { makeTex8, gateTexture, signTexture, facadeModel, buildFacadeFloor, segBox, plantMats, tropicalGeo, ivyGeo, worldUV } from './style8.js';
-import { floorY, SPOTS as NEW_SPOTS, MOTO_Z as NEW_MOTO_Z, MOTO_X, WALLS, COLS, ROOMS, emtCenterline, PULL_BOXES, EMT_OD, CLEAR_H } from './sotanoPlan.js';
+import { floorY, SPOTS as NEW_SPOTS, MOTO_Z as NEW_MOTO_Z, MOTO_X, WALLS, COLS, ROOMS, PIT, PARK_STAIR, PARK_CORE_Y, DECK, emtCenterline, PULL_BOXES, EMT_OD, CLEAR_H } from './sotanoPlan.js';
 
 const S = window.__SCENE__, TEX = window.__TEX__;
 const $ = (q) => document.querySelector(q);
@@ -47,7 +47,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // v6: sombras estáticas, se recalculan solo si algo cambia
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // sombras estáticas; se recalculan solo si algo cambia
 renderer.localClippingEnabled = true;
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -179,19 +179,23 @@ function normOf(p) { const dx = p.b[0] - p.a[0], dz = p.b[1] - p.a[1], L = Math.
 
 // ---------- levels ----------
 const LV = [
-  { id: 'sot', name: 'Sótano', y: -2.96, k: -1.6 },
-  ...[1, 2, 3, 4, 5, 6].map((n, i) => ({ id: 'p' + n, name: 'Piso ' + n, y: 2.326502 + i * 2.7, k: i })),
+  { id: 'sot', name: 'Piso 1 · Parqueadero', y: -2.96, k: -1.6 },
+  ...[1, 2, 3, 4, 5, 6].map((n, i) => ({ id: 'p' + n, name: 'Piso ' + (n + 1), y: 2.326502 + i * 2.7, k: i })),
   { id: 'cub', name: 'Cubierta', y: 18.926502, k: 6 },
 ];
 const root = new THREE.Group(); scene.add(root);
 LV.forEach((l) => { l.g = new THREE.Group(); l.g.name = l.id; root.add(l.g); l.on = true; });
 const lv = (id) => LV.find((l) => l.id === id);
 const I = window.__INT__;
-// La escalera del plano nuevo arranca 2 m más cerca del ascensor y cae dentro del hall.
-I.stair = { ...I.stair, x0: 19.36, x1: 21.46, xl: 22.46 };
+// Planta tipo PL_A002: el primer peldaño queda a 2,00 m de la jamba del ascensor
+// (x 21,36). El plano de parqueadero dibuja ese tramo 1 m más cerca; un solo
+// hueco no puede estar en los dos sitios, y los muros de los apartamentos
+// están armados con la planta tipo. Meterla en x 19,36 la clava contra la puerta.
 const W = buildWorld({ I, S, lv, T: makeTextures(), M, isMobile, T8 });
+if (W.TIP && W.TIP.slab) worldUV(W.TIP.slab);
 scene.add(W.cab);
-const CORE_HOLES = [[[19.36, 9.69], [22.46, 9.69], [22.46, 11.69], [19.36, 11.69]], [[16.755, 9.841], [19.207, 9.841], [19.207, 11.541], [16.755, 11.541]]];
+const ST0 = I.stair;
+const CORE_HOLES = [[[ST0.x0, ST0.z0], [ST0.xl, ST0.z0], [ST0.xl, ST0.z1], [ST0.x0, ST0.z1]], [[16.755, 9.841], [19.207, 9.841], [19.207, 11.541], [16.755, 11.541]]];
 const withHoles = (polys) => polys.map((p) => ({ o: p.o, h: [...(p.h || []), ...CORE_HOLES] }));
 
 // ---------- typical floor (shared geometry, 2–7) ----------
@@ -418,35 +422,20 @@ const APRON = 2.6;
 const SV_CEIL = LEVY.p1 - 0.2;
 const MOUTH_X0 = 8.0;
 function driveY(x, z) { return floorY(x, z); }
-function buildRamp(B) {
-  const tc = document.createElement('canvas'); tc.width = tc.height = 256; const g = tc.getContext('2d');
-  g.fillStyle = '#a19e96'; g.fillRect(0, 0, 256, 256);
-  const id = g.getImageData(0, 0, 256, 256); for (let i = 0; i < id.data.length; i += 4) { const n = (Math.random() - 0.5) * 18; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n; } g.putImageData(id, 0, 0);
-  for (let x = 0; x < 256; x += 32) { g.fillStyle = 'rgba(78,76,72,.45)'; g.fillRect(x, 0, 4, 256); }
-  const tex = new THREE.CanvasTexture(tc); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
-  const grid = (x0, x1, z0, z1, nx, nz) => {
-    const P = [], UV = [], IDX = [];
-    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
-      const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
-      P.push(x, floorY(x, z) + 0.012, z); UV.push(x, z);
-    }
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const a = i * (nz + 1) + j, b = a + nz + 1; IDX.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-    const top = new THREE.BufferGeometry(); top.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); top.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); top.setIndex(IDX); top.computeVertexNormals();
-    const tm = new THREE.Mesh(top, mat); tm.receiveShadow = true; B.add(tm); return tm;
-  };
-  // Acceso oeste (sin bordillo delante de la plaza 1) y pasillo oriente, sin muro que cierre las bocas.
-  RAMPG.top = grid(0.2, 24.2, 0.85, 3.85, 28, 4);
-  grid(22.4, 27.15, 0.5, 20.9, 6, 24);
-  grid(16.6, 27.15, 17.25, 20.9, 12, 4);
+function buildRamp() {
+  // El piso es una sola malla (sot-floor). Una segunda malla con franjas, a la misma cota, parpadeaba al moverse.
 }
 const RAMPG = {};
 
 const DEMO_SPOT = 3;
 const SOT8 = { rail: [], planters: [] };
 const floorAt = (x, z) => floorY(x, z);
+function carSit(cx, cz, yaw, halfL) {
+  const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+  const yF = floorY(cx + fx * halfL, cz + fz * halfL);
+  const yR = floorY(cx - fx * halfL, cz - fz * halfL);
+  return { y: (yF + yR) / 2 + 0.03, pitch: Math.atan2(yF - yR, halfL * 2) };
+}
 function meshExtent(parts) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const [k, gs] of Object.entries(parts)) {
@@ -508,7 +497,7 @@ SPOTS.forEach((p) => {
     p.xMin = Math.min(cx + xSign * ex.z0 * sc, cx + xSign * ex.z1 * sc);
     p.xMax = Math.max(cx + xSign * ex.z0 * sc, cx + xSign * ex.z1 * sc);
   }
-  p.sc = sc; p.ex = ex; p.cx = cx; p.cz = cz; p.y = floorY(cx, cz);
+  p.sc = sc; p.ex = ex; p.cx = cx; p.cz = cz;
   // Si una columna de eje (está en el plano) muerde la carrocería, se corre el carro dentro de la celda.
   const half = (p.xMax - p.xMin) / 2;
   for (const c of COL_RECTS) {
@@ -521,6 +510,8 @@ SPOTS.forEach((p) => {
     }
   }
   p.cx = cx;
+  const sit = carSit(p.cx, p.cz, p.yaw, p.ex.L * p.sc * 0.34);
+  p.y = sit.y; p.pitch = sit.pitch;
   p.L = p.zMax - p.zMin; p.Wd = p.xMax - p.xMin;
   VEH.cars.push(p);
 });
@@ -530,7 +521,7 @@ MOTO_Z.forEach(([z0, z1], i) => {
   const x = (xA + xB) / 2, z = (z0 + z1) / 2;
   // giro de 180°: local (x,z) → mundo (−x, −z)
   const xs = [x - MOTO_EXT.x0 * sc, x - MOTO_EXT.x1 * sc], zs = [z - MOTO_EXT.z0 * sc, z - MOTO_EXT.z1 * sc];
-  VEH.motos.push({ n: i + 1, x, z, y: RAMP.low, c: MOTO_C[i], sc, z0, z1, xMin: Math.min(...xs), xMax: Math.max(...xs), zMin: Math.min(...zs), zMax: Math.max(...zs) });
+  VEH.motos.push({ n: i + 1, x, z, y: floorY(x, z) + 0.02, c: MOTO_C[i], sc, z0, z1, xMin: Math.min(...xs), xMax: Math.max(...xs), zMin: Math.min(...zs), zMax: Math.max(...zs) });
 });
 // pintura del piso y señalización con funciones simples
 function decalGeo(pts, fy, dy = 0.014) { const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))); const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, fy(p.getX(i), p.getZ(i)) + dy); g.computeVertexNormals(); return g.index ? g.toNonIndexed() : g; }
@@ -547,7 +538,8 @@ const TOWER = S.foot2[0].o;
 const inTower = (x, z) => inPoly(TOWER, x, z);
 {
   const B = lv('sot').g, y0 = RAMP.low, yd = RAMP.deck, CEIL = LEVY.p1 - 0.2;
-  const sotWall = new THREE.MeshStandardMaterial({ color: 0xf2f1ee, map: T8.concTie, roughness: 0.9 }); M.sotWall = sotWall; // v8: concreto a la vista con pasatubos (ref_04/ref_10)
+  const sotWall = new THREE.MeshStandardMaterial({ map: T8.concBoard, color: 0xffffff, roughness: 0.86 }); M.sotWall = sotWall;
+  const wallTop = (x, z) => (inTower(x, z) ? CEIL : Math.max(floorY(x, z) + 2.55, CEIL));
   B.add(meshOf([extrude(S.lower, y0 - 0.25, 0.25)], M.park));
   if (I.sotx.walls_in.length) {
     const geos = I.sotx.walls_in.flatMap((w) => {
@@ -560,41 +552,109 @@ const inTower = (x, z) => inPoly(TOWER, x, z);
       for (let i = 0; i < n; i++) {
         const t0 = i / n, t1 = (i + 1) / n;
         const p = [a[0] + dx * t0, a[1] + dz * t0], q = [a[0] + dx * t1, a[1] + dz * t1];
-        const top = inTower((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) ? CEIL : 0.08;
-        bits.push(seg(p, q, y0, top, 0.16, 0));
+        const top = wallTop((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+        bits.push(worldUV(seg(p, q, y0, top, 0.16, 0)));
       }
       return bits;
     });
     B.add(meshOf(geos, sotWall));
+    // Fachada del piso 1: el perímetro exterior usa los mismos paños del edificio (moca, gris, listón, café).
+    const skin = { render: [], grey: [], wood: [], tan: [], dark: [] };
+    const cycle = ['grey', 'wood', 'tan', 'grey', 'dark', 'wood'];
+    for (const w of I.sotx.walls_in) {
+      if (!w.perim || !w.a) continue;
+      const a = w.a, b = w.b;
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 0.35) continue;
+      const u = [dx / L, dz / L];
+      const n = [(dz / L) * S.nflip, (-dx / L) * S.nflip];
+      const top = wallTop((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      const yA = 0.02, yB = top;
+      if (yB - yA < 0.4) continue;
+      const nb = Math.max(1, Math.round(L / 1.35));
+      skin.render.push(segBox(a, u, n, 0, L, yB - 0.14, yB, 0.10, 0.20));
+      for (let i = 0; i < nb; i++) {
+        const s0 = L * i / nb, s1 = L * (i + 1) / nb;
+        const k = cycle[(i + Math.round(a[0] + a[1])) % cycle.length];
+        skin.render.push(segBox(a, u, n, s0, Math.min(s1, s0 + 0.09), yA, yB - 0.14, 0.10, 0.18));
+        if (k === 'wood') {
+          skin.grey.push(segBox(a, u, n, s0 + 0.09, s1, yA, yB - 0.14, 0.10, 0.15));
+          skin.wood.push(segBox(a, u, n, s0 + 0.16, s1 - 0.05, yA + 0.18, yB - 0.32, 0.15, 0.21));
+        } else if (k === 'tan') skin.tan.push(segBox(a, u, n, s0 + 0.09, s1, yA, yB - 0.14, 0.10, 0.16));
+        else if (k === 'dark') skin.dark.push(segBox(a, u, n, s0 + 0.09, s1, yA, yB - 0.14, 0.10, 0.15));
+        else skin.grey.push(segBox(a, u, n, s0 + 0.09, s1, yA, yB - 0.14, 0.10, 0.16));
+      }
+    }
+    // Cierra la ranura entre la hoja izquierda y la jamba. Tapa el canto, no la cara de la puerta.
+    const jTop = wallTop(0.1, 0.62);
+    skin.render.push(worldUV(boxG(-0.03, 0.24, 0.02, jTop, 0.48, 0.76)));
+    const rTop = wallTop(0.82, 0.68);
+    skin.render.push(segBox([0.81, 0.52], [0, 1], [-1, 0], 0, 0.26, 0.02, rTop, 0.00, 0.07));
+    for (const [k, list] of Object.entries(skin)) if (list.length) B.add(meshOf(list, F8[k]));
   }
   if (I.sotx.walls_out.length) B.add(meshOf([extrude(I.sotx.walls_out, y0, -0.2 - y0)], M.side));
   if (I.sotx.cols_in.length) {
     const cg = I.sotx.cols_in.map((c) => {
       const xs = c.o.map((p) => p[0]), zs = c.o.map((p) => p[1]);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-      const top = inTower(cx, cz) ? CEIL : 0.08;
-      return boxG(Math.min(...xs), Math.max(...xs), y0, top, Math.min(...zs), Math.max(...zs));
+      const top = wallTop(cx, cz);
+      return worldUV(boxG(Math.min(...xs), Math.max(...xs), Math.min(y0, floorY(cx, cz) - 0.05), top, Math.min(...zs), Math.max(...zs)));
     });
-    B.add(meshOf(cg, new THREE.MeshStandardMaterial({ color: 0xe6e5e1, map: T8.concTie, roughness: 0.9 })));
+    B.add(meshOf(cg, sotWall));
   }
   buildRamp(B);
   // Losa de piso continua y sin luz propia: el corte cenital no puede quedar negro.
   {
     const ring = S.lower[0].o;
     const inside = (x, z) => { let n = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) n++; } return n % 2 === 1; };
-    const pos = [], ix = [], xA = -0.2, xB = 27.8, zA = -1.0, zB = 26.4, s = 0.55;
+    const pos = [], uvs = [], ix = [], xA = -0.2, xB = 27.8, zA = -1.0, zB = 26.4, s = 0.55;
     const nx = Math.ceil((xB - xA) / s), nz = Math.ceil((zB - zA) / s), id = new Map();
-    const vid = (i, j) => { const k = i + ',' + j; if (id.has(k)) return id.get(k); const x = xA + i * s, z = zA + j * s; const v = pos.length / 3; id.set(k, v); pos.push(x, floorY(x, z) + 0.012, z); return v; };
+    const inShaft = (x, z) => x > 16.70 && x < 19.22 && z > 9.80 && z < 11.58;
+    const vid = (i, j) => { const k = i + ',' + j; if (id.has(k)) return id.get(k); const x = xA + i * s, z = zA + j * s; const v = pos.length / 3; id.set(k, v); pos.push(x, floorY(x, z) + 0.012, z); uvs.push(x, -z); return v; };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      if (!inside(xA + (i + 0.5) * s, zA + (j + 0.5) * s)) continue;
+      const cx = xA + (i + 0.5) * s, cz = zA + (j + 0.5) * s;
+      if (!inside(cx, cz) || inShaft(cx, cz)) continue;
       const a = vid(i, j), b = vid(i + 1, j), c = vid(i + 1, j + 1), d = vid(i, j + 1);
       ix.push(a, b, c, a, c, d);
     }
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    fg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     fg.setIndex(ix); fg.computeVertexNormals();
-    const floor = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xc9c7c0, side: THREE.DoubleSide }));
-    floor.name = 'sot-floor'; B.add(floor);
+    const floor = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: T8.concFloor, color: 0xe6e4de, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1 }));
+    floor.name = 'sot-floor'; floor.receiveShadow = true; B.add(floor);
+    const yBot = -2.7;
+    const pad = new THREE.BoxGeometry(DECK.x1 - DECK.x0, PARK_CORE_Y - yBot, DECK.z1 - DECK.z0);
+    pad.translate((DECK.x0 + DECK.x1) / 2, (PARK_CORE_Y + yBot) / 2, (DECK.z0 + DECK.z1) / 2);
+    const landing = new THREE.Mesh(worldUV(pad), new THREE.MeshStandardMaterial({ map: T8.concFloor, color: 0xe4e2dc, roughness: 0.88 }));
+    landing.receiveShadow = true; landing.name = 'stair-landing'; B.add(landing);
+    {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const cg = cv.getContext('2d');
+      cg.fillStyle = '#d7b07a'; cg.fillRect(0, 0, 256, 128); cg.strokeStyle = '#8a5a32'; cg.lineWidth = 4;
+      for (let row = -20; row < 160; row += 16) { cg.beginPath(); for (let x = 0; x <= 256; x += 8) { const y = row + ((Math.floor(x / 8) % 16) < 8 ? (x % 64) * 0.45 : 28 - (x % 64) * 0.45); if (x === 0) cg.moveTo(0, y); else cg.lineTo(x, y); } cg.stroke(); }
+      const wood = new THREE.CanvasTexture(cv); wood.colorSpace = THREE.SRGBColorSpace; wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+      const potM = new THREE.MeshStandardMaterial({ color: 0xf3f0ea, roughness: 0.82 });
+      const woodM = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62 });
+      const leafM = new THREE.MeshStandardMaterial({ color: 0x2f6a3c, roughness: 0.7 });
+      const leafD = new THREE.MeshStandardMaterial({ color: 0x1f4d2c, roughness: 0.75 });
+      const addPlanter = (x0, x1, z0, z1) => {
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = floorY(cx, cz);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.46, z1 - z0), potM);
+        body.position.set(cx, y + 0.23, cz); body.castShadow = true; body.receiveShadow = true; B.add(body);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) - 0.06, 0.4), woodM);
+        face.position.set(cx, y + 0.24, z1 + 0.002); B.add(face);
+        const clumps = [[-0.32, 0.02, 0.42, 0.16], [-0.08, -0.06, 0.62, 0.18], [0.16, 0.05, 0.5, 0.15], [0.36, -0.02, 0.38, 0.13]];
+        clumps.forEach(([dx, dz, h, r], i) => {
+          const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), i % 2 ? leafD : leafM);
+          s.position.set(cx + dx, y + 0.46 + h * 0.55, cz + dz); s.scale.set(1, 1.35, 1); s.castShadow = true; B.add(s);
+        });
+      };
+      addPlanter(19.55, 21.15, 12.02, 12.52);
+      addPlanter(21.35, 22.95, 12.02, 12.52);
+    }
+    const [qx0, qx1, qz0, qz1] = PIT;
+    const qy = floorY((qx0 + qx1) / 2, (qz0 + qz1) / 2);
+    B.add(meshOf([boxG(qx0, qx1, qy - 0.06, qy + 0.006, qz0, qz1)], new THREE.MeshStandardMaterial({ color: 0x2c2e30, roughness: 0.95 })));
   }
   texAsph.repeat.set(0.15, 0.15);
   // Flechas del plano nuevo: acceso al oriente, pasillo 2.64 m al sur (13.6 %), pasillo 3.76 m al oriente.
@@ -603,25 +663,43 @@ const inTower = (x, z) => inPoly(TOWER, x, z);
     [[[8.4, 1.85], [8.4, 2.48], [9.3, 2.16]], (x, z) => floorY(x, z)],
     [[[25.85, 6.2], [26.08, 6.2], [26.08, 12.4], [25.85, 12.4]], (x, z) => floorY(x, z)],
     [[[25.55, 12.4], [26.38, 12.4], [25.96, 13.5]], (x, z) => floorY(x, z)],
-    [[[18.2, 18.95], [18.2, 19.18], [23.2, 19.18], [23.2, 18.95]], () => RAMP.low],
-    [[[23.2, 18.75], [23.2, 19.38], [24.3, 19.06]], () => RAMP.low],
+    [[[18.2, 18.95], [18.2, 19.18], [23.2, 19.18], [23.2, 18.95]], (x, z) => floorY(x, z)],
+    [[[23.2, 18.75], [23.2, 19.38], [24.3, 19.06]], (x, z) => floorY(x, z)],
   ];
   B.add(meshOf(AR.map(([p, f]) => decalGeo(p, f, 0.02)), paintMat, false));
   const txt = (t, w, h) => new THREE.MeshStandardMaterial({ map: textTex([{ t, s: 92, w: 700, c: '#f3f3f0' }], { w: 640, h: 128, y0: 6 }), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3 });
-  { const g = new THREE.PlaneGeometry(1.5, 0.3); g.rotateX(-Math.PI / 2); g.translate(6.2, floorY(6.2, 2.4) + 0.03, 2.55); B.add(new THREE.Mesh(g, txt('pend. %'))); }
-  { const g = new THREE.PlaneGeometry(1.5, 0.3); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(26.35, floorY(26.35, 11) + 0.03, 11.2); B.add(new THREE.Mesh(g, txt('pend. 13.6%'))); }
-  // Líneas de plaza: solo los lados, no cruzan la boca.
+  const slopeLabel = (text, x, z, yaw) => {
+    const w = 1.7, h = 0.32, c = Math.cos(yaw), s = Math.sin(yaw);
+    const dx = c * w / 2, dz = s * w / 2, px = -s * h / 2, pz = c * h / 2;
+    const corners = [[x - dx - px, z - dz - pz], [x + dx - px, z + dz - pz], [x + dx + px, z + dz + pz], [x - dx + px, z - dz + pz]];
+    const g = new THREE.BufferGeometry();
+    const pos = [];
+    for (const [qx, qz] of corners) pos.push(qx, floorY(qx, qz) + 0.035, qz);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+    return new THREE.Mesh(g, txt(text));
+  };
+  B.add(slopeLabel('pend. 13,6 %', 26.35, 11.2, Math.PI / 2));
+  // Líneas de plaza: el rectángulo blanco del plano, con filete oscuro. El topellantas sigue en amarillo.
+  const stallMat = new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -1 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.7 });
+  const pads = SPOTS.map((p) => { const [x0, x1, z0, z1] = p.r; return decalGeo([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], (x, z) => floorY(x, z), 0.016); });
+  pads.push(decalGeo([[MOTO_X[0], 12.692], [MOTO_X[1], 12.692], [MOTO_X[1], 17.192], [MOTO_X[0], 17.192]], (x, z) => floorY(x, z), 0.016));
+  B.add(meshOf(pads, stallMat, false));
   const YC = [];
   for (const p of SPOTS) {
     const [x0, x1, z0, z1] = p.r;
-    if (p.axis === 'x') { YC.push([x0, z0, x0 + 0.06, z1], [x1 - 0.06, z0, x1, z1]); }
+    const t = 0.025;
+    if (p.axis === 'x') { YC.push([x0, z0, x0 + t, z1], [x1 - t, z0, x1, z1], [x0, z0, x1, z0 + t], [x0, z1 - t, x1, z1]); }
     else {
-      const zb = p.aisle === 'n' ? z1 - 0.06 : z0;
-      const zt = p.aisle === 'n' ? z1 : z0 + 0.06;
-      YC.push([x0, zb, x1, zt], [x0, z0, x0 + 0.06, z1], [x1 - 0.06, z0, x1, z1]);
+      const mouth = p.aisle === 'n' ? z0 : z1;
+      YC.push([x0, z0, x0 + t, z1], [x1 - t, z0, x1, z1]);
+      if (p.aisle === 'n') YC.push([x0, z1 - t, x1, z1]); else YC.push([x0, z0, x1, z0 + t]);
+      void mouth;
     }
   }
-  B.add(meshOf(YC.map(([a, b, c, d]) => { const fy = floorY((a + c) / 2, (b + d) / 2); return boxG(Math.min(a, c), Math.max(a, c), fy + 0.01, fy + 0.03, Math.min(b, d), Math.max(b, d)); }), M.yellow));
+  B.add(meshOf(YC.map(([a, b, c, d]) => { const fy = floorY((a + c) / 2, (b + d) / 2); return boxG(Math.min(a, c), Math.max(a, c), fy + 0.02, fy + 0.035, Math.min(b, d), Math.max(b, d)); }), lineMat));
   // números de plaza: pintados en el piso (como en el plano) y placa colgante sobre la cabecera
   const numMat = (t, bg) => new THREE.MeshStandardMaterial({ map: textTex([{ t, s: 150, w: 800, c: bg ? '#1d1f23' : '#f3f3f0' }], { w: 256, h: 256, y0: 30, bg: bg || undefined, r: bg ? 28 : 0 }), transparent: !bg, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 });
   const ring = []; const numG = [];
@@ -634,21 +712,23 @@ const inTower = (x, z) => inPoly(TOWER, x, z);
   for (const m of VEH.motos) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), numMat('M' + m.n, '#f2c230')); pl.position.set(16.62, m.y + 1.55, m.z); pl.rotation.y = Math.PI / 2; B.add(pl); }
   B.add(meshOf(ring, paintMat, false)); B.add(meshOf(numG, M.alu, false));
   // líneas blancas de las plazas de motos (divisiones 1.12 m del plano)
-  B.add(meshOf([12.69, 13.81, 14.93, 16.05, 17.19].map((z) => boxG(16.62, 19.2, y0 + 0.005, y0 + 0.012, z - 0.04, z + 0.04)), paintMat, false));
-  // franjas de seguridad en columnas del parqueadero (ilustrativo)
-  const texHaz = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1c1e'; for (let i = -w; i < w * 2; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 + h, h); g.lineTo(i + h, h); g.fill(); } }, true); texHaz.repeat.set(3, 1.6);
-  const haz = []; for (const c of I.sotx.cols_in) { const xs = c.o.map((p) => p[0]), zs = c.o.map((p) => p[1]); const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2; if (cx < 16.3 && cz < 6.8) continue; if (!pip(S.foot4, cx, cz)) continue;
-    const fy = floorAt(cx, cz); haz.push(boxG(Math.min(...xs) - 0.012, Math.max(...xs) + 0.012, fy, fy + 0.9, Math.min(...zs) - 0.012, Math.max(...zs) + 0.012)); }
-  if (haz.length) B.add(meshOf(haz, new THREE.MeshStandardMaterial({ map: texHaz, roughness: 0.7 })));
+  B.add(meshOf(MOTO_Z.flatMap(([z0]) => [z0]).concat([MOTO_Z[MOTO_Z.length - 1][1]]).map((z) => { const fy = floorY((MOTO_X[0] + MOTO_X[1]) / 2, z); return boxG(MOTO_X[0], MOTO_X[1], fy + 0.02, fy + 0.032, z - 0.012, z + 0.012); }), lineMat, false));
   // medidores de agua (3 cajas en el muro sur del ascensor, PL_A004 "medidores agua")
-  B.add(meshOf([[17.103, 17.789], [17.809, 18.483], [18.503, 19.177]].map(([a, b]) => boxG(a, b, y0 + 0.75, y0 + 1.35, 11.74, 11.94)), new THREE.MeshStandardMaterial({ color: 0xd9dcdf, metalness: 0.3, roughness: 0.5 })));
-  { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.16), new THREE.MeshBasicMaterial({ map: textTex([{ t: 'MEDIDORES DE AGUA', s: 40, w: 700, c: '#1d1f23' }], { w: 512, h: 72, y0: 6, bg: '#eef0f2', r: 8 }) })); m.position.set(18.14, y0 + 1.5, 11.70); B.add(m); }
+  const meterY = floorY(18.14, 11.7);
+  B.add(meshOf([boxG(17.05, 19.25, meterY + 0.72, meterY + 1.82, 11.58, 11.70)], new THREE.MeshStandardMaterial({ color: 0xc8c6c0, roughness: 0.86 })));
+  B.add(meshOf([[17.103, 17.789], [17.809, 18.483], [18.503, 19.177]].map(([a, b]) => boxG(a, b, meterY + 0.9, meterY + 1.5, 11.70, 11.90)), new THREE.MeshStandardMaterial({ color: 0xd9dcdf, metalness: 0.3, roughness: 0.5 })));
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.16), new THREE.MeshBasicMaterial({ map: textTex([{ t: 'MEDIDORES DE AGUA', s: 40, w: 700, c: '#1d1f23' }], { w: 512, h: 72, y0: 6, bg: '#eef0f2', r: 8 }) })); m.position.set(18.14, meterY + 1.65, 11.91); B.add(m); }
   // luminarias LED del parqueadero (ilustrativas) en el cielo raso
   // v8: plafones LED redondos de sobreponer (ref_04/ref_10) en lugar de regletas
   const tubes = [], rims = []; for (const [x, z] of [[18.1, 6.1], [23.1, 6.1], [20.6, 5.0], [20.6, 10.0], [26.0, 8.0], [26.0, 11.0], [26.0, 14.0], [18.0, 15.0], [22.6, 15.0], [20.0, 19.2], [24.0, 19.2], [19.5, 23.2], [24.5, 23.2], [22.0, 23.2], [14.5, 2.3], [9.5, 2.3]]) {
     const d = new THREE.CylinderGeometry(0.15, 0.15, 0.012, 28); d.translate(x, CEIL - 0.036, z); tubes.push(d.toNonIndexed());
     const r = new THREE.CylinderGeometry(0.175, 0.17, 0.03, 28); r.translate(x, CEIL - 0.015, z); rims.push(r.toNonIndexed()); }
-  const tm = meshOf(tubes, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.25 }), false); B.add(tm);
+  const tm = meshOf(tubes, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 2.2 }), false); B.add(tm);
+  camera.layers.enable(1);
+  for (const [x, z] of [[18.1, 6.1], [23.1, 6.1], [20.6, 10.0], [26.0, 11.0], [18.0, 15.0], [22.6, 15.0], [20.0, 19.2], [24.5, 23.2], [14.5, 2.3], [9.5, 2.3]]) {
+    const L = new THREE.PointLight(0xfff1dc, 70, 7, 2);
+    L.position.set(x, CEIL - 0.22, z); L.layers.set(1); scene.add(L);
+  }
   B.add(meshOf(rims, new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.5 }), false));
   // v8: topellantas amarillos (dos bloques por celda), detrás de la llanta que queda contra el final de la celda
   { const ws = []; for (const p of VEH.cars) {
@@ -660,8 +740,8 @@ const inTower = (x, z) => inPoly(TOWER, x, z);
       g.translate(p.cx, fy + 0.05, (za + zb) / 2); g.computeVertexNormals(); ws.push(g.toNonIndexed()); }
     if (ws.length) B.add(meshOf(ws, M.yellow)); }
   // carros y motos: geometría fusionada por material (≈9 llamadas de dibujo para todos)
-  const list = []; const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  for (const p of VEH.cars) { if (p.n === DEMO_SPOT) continue; q.setFromAxisAngle(up, p.yaw); list.push({ parts: carParts(p.t, p.c), m: new THREE.Matrix4().compose(new THREE.Vector3(p.cx, p.y, p.cz), q.clone(), new THREE.Vector3(p.sc, p.sc, p.sc)) }); }
+  const list = []; const q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YZX'), up = new THREE.Vector3(0, 1, 0);
+  for (const p of VEH.cars) { if (p.n === DEMO_SPOT) continue; eul.set(0, p.yaw, p.pitch || 0, 'YZX'); q.setFromEuler(eul); list.push({ parts: carParts(p.t, p.c), m: new THREE.Matrix4().compose(new THREE.Vector3(p.cx, p.y, p.cz), q.clone(), new THREE.Vector3(p.sc, p.sc, p.sc)) }); }
   for (const m of VEH.motos) { q.setFromAxisAngle(up, Math.PI); list.push({ parts: motoParts(m.c), m: new THREE.Matrix4().compose(new THREE.Vector3(m.x, m.y, m.z), q.clone(), new THREE.Vector3(m.sc, m.sc, m.sc)) }); }
   const VG = mergeVehicles(list, VMAT); VG.name = 'vehiculos'; B.add(VG); VEH.group = VG;
 }
@@ -669,31 +749,65 @@ const inTower = (x, z) => inPoly(TOWER, x, z);
 const SV = { rooms: ROOMS, doors: [], ceil: LEVY.p1 - 0.2, segs: [] };
 {
   const B = lv('sot').g, CEIL = SV.ceil;
+  const DOOR_AT = { aseo: 0.747, elec: 0.676, util1: 7.05, util2: 7.05 };
   for (const r of SV.rooms) {
     const xs = r.poly.o.map((q) => q[0]), zs = r.poly.o.map((q) => q[1]);
     r.cx = (Math.min(...xs) + Math.max(...xs)) / 2; r.cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-    r.fy = floorY(r.cx, Math.max(...zs) + 0.3); r.clear = Math.max(2.05, CEIL - r.fy);
+    r.fy = floorY(r.cx, DOOR_AT[r.id]);
+    r.top = inTower(r.cx, r.cz) ? CEIL : r.fy + 2.50;
+    r.clear = r.top - r.fy;
   }
   SV.at = (x, z) => SV.rooms.find((r) => pip([r.poly], x, z)) || null;
   const fl = [], tile = [];
   for (const r of SV.rooms) { fl.push(extrude([r.poly], r.fy - 0.08, 0.08)); }
   if (fl.length) B.add(meshOf(fl, M.conc));
-  const metal = new THREE.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.45, roughness: 0.45 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xc5c8ce, roughness: 0.5, metalness: 0.18, side: THREE.DoubleSide });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.55 });
+  const DOOR = {
+    util1: { hx: 17.12, w: 0.80, z: 7.05, north: true },
+    util2: { hx: 18.02, w: 0.80, z: 7.05, north: true },
+    aseo: { hx: 9.95, w: 0.80, z: 0.747, north: false },
+    elec: { hx: 11.32, w: 0.80, z: 0.676, north: false },
+  };
   for (const r of SV.rooms) {
-    const xs = r.poly.o.map((q) => q[0]), zs = r.poly.o.map((q) => q[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), z1 = Math.max(...zs);
-    const w = Math.min(0.9, (x1 - x0) * 0.55), dh = Math.min(2.05, r.clear - 0.1);
-    const hx = r.cx - w / 2;
-    const piv = new THREE.Group(); piv.position.set(hx, r.fy, z1); B.add(piv);
-    const lg = new THREE.BoxGeometry(w, dh, 0.04); lg.translate(w / 2, dh / 2, 0); piv.add(new THREE.Mesh(lg, metal));
-    const D = { svc: true, room: r.id, label: r.name, piv, hx, hz: z1, u: [1, 0], n: [0, 1], w, a: 0, tgt: 0, max: 1.4, cx: r.cx, cz: z1, fy: r.fy };
-    D.set = (a) => { D.a = a; piv.rotation.y = -a; };
-    D.seg = () => { const c = Math.cos(D.a), s = Math.sin(D.a); return [D.hx, D.hz, D.hx + c * D.w, D.hz + s * D.w]; };
+    const spec = DOOR[r.id];
+    const xs = r.poly.o.map((q) => q[0]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const { hx, w, z: zDoor, north } = spec;
+    const dh = 2.10;
+    const frm = [];
+    frm.push(boxG(hx - 0.06, hx, r.fy, r.fy + dh + 0.06, zDoor - 0.07, zDoor + 0.07));
+    frm.push(boxG(hx + w, hx + w + 0.06, r.fy, r.fy + dh + 0.06, zDoor - 0.07, zDoor + 0.07));
+    frm.push(boxG(hx - 0.06, hx + w + 0.06, r.fy + dh, r.fy + dh + 0.06, zDoor - 0.07, zDoor + 0.07));
+    B.add(meshOf(frm, frameMat));
+    B.add(meshOf([worldUV(boxG(hx - 0.02, hx + w + 0.02, r.fy + dh, r.top, zDoor - 0.10, zDoor + 0.10))], M.sotWall));
+    const piv = new THREE.Group(); piv.position.set(hx, r.fy, zDoor); B.add(piv);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.02, dh - 0.04, 0.04), leafMat);
+    leaf.position.set((w - 0.02) / 2 + 0.01, (dh - 0.04) / 2 + 0.02, 0);
+    piv.add(leaf);
+    const lines = [{ t: r.plan, s: 32, w: 640, c: '#ffffff' }];
+    if (r.id === 'elec') lines.push({ t: 'restringido', s: 20, w: 480, c: '#d5e4f2' });
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.78, r.id === 'elec' ? 0.28 : 0.18), new THREE.MeshBasicMaterial({ map: textTex(lines, { w: 512, h: r.id === 'elec' ? 150 : 96, y0: 12, bg: '#1f4e79', r: 4 }), side: THREE.DoubleSide }));
+    plate.position.set(w / 2, dh * 0.72, north ? -0.024 : 0.024);
+    if (north) plate.rotation.y = Math.PI;
+    piv.add(plate);
+    for (const side of [-1, 1]) {
+      const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.32, 0.028), frameMat);
+      hnd.position.set(w - 0.11, dh * 0.48, side * 0.032);
+      piv.add(hnd);
+    }
+    const D = { svc: true, room: r.id, label: r.name, piv, hx, hz: zDoor, u: [1, 0], n: [0, north ? -1 : 1], w, a: 0, tgt: 0, max: 1.35, cx: hx + w / 2, cz: zDoor, fy: r.fy };
+    D.set = (a) => { D.a = a; piv.rotation.y = north ? a : -a; };
+    D.seg = () => { const c = Math.cos(D.a), s = Math.sin(north ? -D.a : D.a); return [D.hx, D.hz, D.hx + c * D.w, D.hz + s * D.w]; };
     D.set(0); SV.doors.push(D);
-    const pm = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.7, w), 0.16), new THREE.MeshBasicMaterial({ map: textTex([{ t: r.plan, s: 36, w: 700, c: '#fff' }], { w: 512, h: 96, y0: 8, bg: r.id === 'elec' ? '#7a1f1f' : '#1f4e79', r: 8 }) }));
-    pm.position.set(r.cx, r.fy + Math.min(1.5, dh - 0.2), z1 + 0.03); B.add(pm);
-    SV.segs.push([x0, z1, hx - 0.02, z1], [hx + w + 0.02, z1, x1, z1]);
+    SV.segs.push([x0, zDoor, hx - 0.02, zDoor], [hx + w + 0.02, zDoor, x1, zDoor]);
   }
+  const roofs = [];
+  for (const r of SV.rooms) {
+    if (inTower(r.cx, r.cz)) continue;
+    roofs.push(extrude([r.poly], r.top - 0.08, 0.08));
+  }
+  if (roofs.length) B.add(meshOf(roofs, new THREE.MeshStandardMaterial({ color: 0xe4e2dc, roughness: 0.92, side: THREE.DoubleSide })));
   const E = SV.rooms.find((r) => r.id === 'elec');
   SV.rack = { x: E.cx, z: E.cz - 0.15, y: E.fy + 1.2 };
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1e22, metalness: 0.6, roughness: 0.4 });
@@ -702,7 +816,9 @@ const SV = { rooms: ROOMS, doors: [], ceil: LEVY.p1 - 0.2, segs: [] };
 }
 // cielos rasos solo para el recorrido (no proyectan sombra, para que el interior quede iluminado)
 const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe9e7e2, roughness: 0.95, side: THREE.DoubleSide });
-const FPC = { sot: new THREE.Mesh(extrude(withHoles(I.sotx.ceil_in), LEVY.p1 - 0.24, 0.04), ceilMat), floor: new THREE.Mesh(extrude(S.foot2, 2.49, 0.02), ceilMat) };
+const PARK_HOLE = [[PARK_STAIR.land0, PARK_STAIR.z0], [PARK_STAIR.xl + 0.12, PARK_STAIR.z0], [PARK_STAIR.xl + 0.12, PARK_STAIR.z1], [PARK_STAIR.land0, PARK_STAIR.z1]];
+const sotCeil = (I.sotx.ceil_in || []).map((p) => ({ o: p.o, h: [...(p.h || []), PARK_HOLE, CORE_HOLES[1]] }));
+const FPC = { sot: new THREE.Mesh(extrude(sotCeil, LEVY.p1 - 0.24, 0.04), ceilMat), floor: new THREE.Mesh(extrude(S.foot2, 2.49, 0.02), ceilMat) };
 FPC.sot.visible = FPC.floor.visible = false; FPC.sot.receiveShadow = FPC.floor.receiveShadow = false; lv('sot').g.add(FPC.sot); scene.add(FPC.floor);
 // carro animado (entra por el portón y baja la rampa)
 // ===== v6: carro de simulación con ruedas que giran; siempre termina en una celda (nunca en el pasillo) =====
@@ -733,7 +849,7 @@ function carPose(c, u, dir) {
   CAR.m.position.set(x, (yF + yR) / 2 + 0.005, z); CAR.m.rotation.set(0, h, Math.atan2(yF - yR, CAR.wb));
   return { x, z, h };
 }
-function carPark() { const p = CAR.spot; CAR.m.position.set(p.cx, p.y + 0.005, p.cz); CAR.m.rotation.set(0, p.yaw, 0); CAR.m.scale.setScalar(p.sc); CAR.m.visible = true; CAR.state = 'parked'; CAR.ph = null; CAR.wheels.forEach((w) => { w.steer.rotation.y = 0; }); carLights(false); carBtn(); }
+function carPark() { const p = CAR.spot; const sit = carSit(p.cx, p.cz, p.yaw, p.ex.L * p.sc * 0.34); CAR.m.position.set(p.cx, sit.y, p.cz); CAR.m.rotation.order = 'YZX'; CAR.m.rotation.set(0, p.yaw, sit.pitch); CAR.m.scale.setScalar(p.sc); CAR.m.visible = true; CAR.state = 'parked'; CAR.ph = null; CAR.wheels.forEach((w) => { w.steer.rotation.y = 0; }); carLights(false); carBtn(); }
 function carLights(on) { CAR.lit.forEach((m) => { m.material.emissiveIntensity = on ? (m.material.color.r > 0.5 ? 1.4 : 1.1) : 0.15; }); }
 function carStart(kind) {
   if (CAR.ph) return false;
@@ -763,6 +879,11 @@ function carUpdate(dt) {
 function carBtn() { const b = $('#bCar'); if (!b) return; b.textContent = CAR.ph ? (CAR.kind === 'in' ? 'Entrando a la celda ' + DEMO_SPOT + '…' : 'Saliendo de la celda ' + DEMO_SPOT + '…') : CAR.state === 'parked' ? 'Sacar carro de la celda ' + DEMO_SPOT : 'Entrar carro → celda ' + DEMO_SPOT + ' (libre)'; b.disabled = !!CAR.ph; }
 function carSegs() { if (CAR.state !== 'parked') return []; const p = CAR.spot; return segsOf([{ o: [[p.xMin, p.zMin], [p.xMax, p.zMin], [p.xMax, p.zMax], [p.xMin, p.zMax]] }]); }
 carPark();
+lv('sot').g.traverse((o) => { if (o.isMesh) o.layers.enable(1); });
+{
+  const soffit = new THREE.MeshStandardMaterial({ map: T8.ceilTile, color: 0xffffff, roughness: 0.84 });
+  lv('p1').g.traverse((o) => { if (o.userData && o.userData.kind === 'slab') { o.material = soffit; o.receiveShadow = true; o.layers.enable(1); } });
+}
 
 
 // ---------- Cubierta ----------
@@ -802,30 +923,20 @@ carPark();
 let GRIDH = null;
 {
   const big = new THREE.Shape([new THREE.Vector2(-60, 60), new THREE.Vector2(90, 60), new THREE.Vector2(90, -90), new THREE.Vector2(-60, -90)]);
-  // El hueco del terreno es la torre y el tramo de rampa que está fuera de ella.
-  // El resto del sótano queda bajo relleno hasta la calle.
-  const rampSlot = [[-0.5, 0.45], [8.3, 0.45], [8.3, 4.25], [-0.5, 4.25]];
-  big.holes.push(new THREE.Path([...TOWER].reverse().map(([x, z]) => new THREE.Vector2(x, -z))));
-  big.holes.push(new THREE.Path(rampSlot.map(([x, z]) => new THREE.Vector2(x, -z))));
-  const gg = new THREE.ShapeGeometry(big); gg.rotateX(-Math.PI / 2);
-  const gm = new THREE.Mesh(gg, M.ground); gm.receiveShadow = true; gm.position.y = -0.005; scene.add(gm);
-  // Tapa solo donde el sótano ya está 2,20 m bajo la calle y fuera de la torre.
-  // Encima de la torre el cielo es la losa del piso 1; la rampa alta queda abierta.
-  const lidMat = new THREE.MeshStandardMaterial({ color: 0xc8c6bf, roughness: 0.95, side: THREE.DoubleSide });
-  const lidBoxes = [];
+  // El terreno rodea el parqueadero. No lo tapa: el piso 1 es esa planta.
+  // Donde hay torre, el cielo es la losa. El perímetro sigue cerrado; solo el portón queda abierto.
   const foot = S.lower[0].o;
-  for (let x = -0.2; x < 27.6; x += 0.8) for (let z = -1; z < 26.2; z += 0.8) {
-    const cx = x + 0.4, cz = z + 0.4;
-    if (!inPoly(foot, cx, cz) || inTower(cx, cz)) continue;
-    if (cx < 8.4 && cz > 0.4 && cz < 4.3) continue;
-    if (floorY(cx, cz) + 2.2 > -0.02) continue;
-    lidBoxes.push(boxG(x, x + 0.8, -0.22, 0, z, z + 0.8));
-  }
-  if (lidBoxes.length) { const lidMesh = meshOf(lidBoxes, lidMat); lidMesh.name = 'relleno'; scene.add(lidMesh); }
+  const park = [[-0.5, 0.45], ...foot, [-0.5, 4.2]];
+  big.holes.push(new THREE.Path([...park].reverse().map(([x, z]) => new THREE.Vector2(x, -z))));
+  const gg = new THREE.ShapeGeometry(big); gg.rotateX(-Math.PI / 2);
+  const gm = new THREE.Mesh(gg, M.ground); gm.receiveShadow = true; gm.name = 'terreno'; gm.position.y = -0.005; scene.add(gm);
   const street = new THREE.Mesh(new THREE.PlaneGeometry(9, 70), new THREE.MeshStandardMaterial({ color: 0x2a2e34, roughness: 1 }));
   street.rotation.x = -Math.PI / 2; street.position.set(-5.6, 0.0, 13); street.receiveShadow = true; scene.add(street);
-  const sw = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.15, 70), new THREE.MeshStandardMaterial({ color: 0x6d7178, roughness: 1 }));
-  sw.position.set(-0.6, 0.075, 13); sw.receiveShadow = true; scene.add(sw);
+  const swMat = new THREE.MeshStandardMaterial({ color: 0x6d7178, roughness: 1 });
+  for (const [z0, z1] of [[-22, 0.35], [4.35, 48]]) {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.15, z1 - z0), swMat);
+    sw.position.set(-0.6, 0.075, (z0 + z1) / 2); sw.receiveShadow = true; scene.add(sw);
+  }
   const dash = []; for (let z = -20; z < 48; z += 3) dash.push(boxG(-5.68, -5.52, 0.005, 0.01, z, z + 1.5));
   scene.add(meshOf(dash, new THREE.MeshBasicMaterial({ color: 0xbfc4ca }), false));
   const grid = new THREE.GridHelper(160, 80, 0x2a3440, 0x222a33); grid.position.set(15, 0.002, 13); grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid); GRIDH = grid;
@@ -840,8 +951,8 @@ const APT = [
 ];
 const aptMat = new THREE.MeshBasicMaterial({ color: 0x35d3ff, transparent: true, opacity: 0, depthWrite: false });
 const aptBoxes = [];
-LV.filter((l) => /^p[2-7]$/.test(l.id)).forEach((l) => {
-  const fl = +l.id.slice(1);
+LV.filter((l) => /^p[1-6]$/.test(l.id)).forEach((l) => {
+  const fl = +FLABEL[l.id];
   APT.forEach((a) => {
     const m = new THREE.Mesh(boxG(a.x0, a.x1, l.y + 0.05, l.y + 2.45, a.z0, a.z1), aptMat.clone());
     m.userData = { num: fl * 100 + a.n, ...a, lv: l }; m.renderOrder = 5; l.g.add(m); aptBoxes.push(m);
@@ -868,9 +979,9 @@ const MK = [
   { id: 'c2', lv: 'p1', p: [4.2, 2.5, 2.3], aim: [0.2, 1.4, 2.1], c: C_CAM, t: 'C2 · Cámara interior del acceso', s: 'Propuesta', loc: 'Sobre el acceso, mirando el portón.', bom: [26],
     why: 'Confirma quién entró realmente después de cada apertura.' },
   { id: 'c3', lv: 'p1', p: [8.4, 2.4, 1.15], aim: [16, -0.4, 2.2], c: C_CAM, t: 'C3 · Cámara rampa', s: 'Propuesta', loc: 'Muro norte de la rampa, mirando el acceso hacia el oriente.', bom: [27],
-    why: 'Registra vehículos que entran y salen por la rampa al sótano.' },
-  { id: 'rack', lv: 'sot', p: [SV.rack.x, SV.rack.y + 0.55, SV.rack.z], c: C_URB, t: 'C. Eléctrico / Telecom', s: 'Hecho', s2: 'Propuesta (equipos)', loc: 'Sótano, C. ELECTRICO/TELEC del plano nuevo, en el borde norte del acceso. Rack de pared 7 UR; tableros ilustrativos.', bom: [22, 20, 21, 23, 24, 28, 29, 18],
-    why: 'Concentra router VPN, switch PoE, NVR y UPS en un espacio cerrado del sótano. El cuarto existe en el plano; los equipos son propuesta.' },
+    why: 'Registra vehículos que entran y salen por la rampa del parqueadero.' },
+  { id: 'rack', lv: 'sot', p: [SV.rack.x, SV.rack.y + 0.55, SV.rack.z], c: C_URB, t: 'C. Eléctrico / Telecom', s: 'Hecho', s2: 'Propuesta (equipos)', loc: 'Piso 1, C. ELECTRICO/TELEC del plano de parqueadero, en el borde norte del acceso. Rack de pared 7 UR; tableros ilustrativos.', bom: [22, 20, 21, 23, 24, 28, 29, 18],
+    why: 'Concentra router VPN, switch PoE, NVR y UPS en un cuarto cerrado del parqueadero. El cuarto existe en el plano; los equipos son propuesta.' },
   { id: 'door', lv: 'p1', p: [-0.25, 3.2, 2.5], c: 0xc9a77c, t: 'Portón ED. ALMENDRA · 2 hojas (peatonal integrada)', s: 'Aproximado', s2: 'Fase 2: motor del portón', loc: 'Un solo portón en borde de calle bajo el dintel ED.ALMENDRA. Ancho ≈6,1 m (muro norte de la rampa → lindero); alto por proporción del render. Abre en 2 hojas por el eje central (izq. ≈3,0 m, der. ≈2,6 m); la puerta peatonal va dentro de la hoja derecha; jamba fija a la derecha con el kiosko. Medidas por tomar en sitio.', bom: [43, 44],
     why: 'Es la MISMA puerta: para carros abren solo las 2 hojas (la peatonal permanece cerrada y se mueve con su hoja); para personas abre solo la puerta peatonal integrada, con URBAN (facial, app o PIN). Motor y control del vehicular: fase 2.' },
 ];
@@ -1094,7 +1205,7 @@ const aptLbl = APT.map((a) => { const el = document.createElement('div'); el.cla
 const floatLbl = [
   { t: 'Portón ED. ALMENDRA · carros y peatones', p: [-0.2, 1.8, 2.3], l: 'p1', cls: 'note sm' },
   ...SV.rooms.map((r) => ({ t: r.plan + ' · ' + r.area.toFixed(2) + ' m²', p: [r.cx, r.fy + 1.2, r.cz], l: 'sot', cls: 'note', only: 'sot' })),
-  { t: 'Sótano N-2.96 · 10 carros + 4 motos', p: [22, -1.2, 26.4], l: 'sot', cls: 'note sm', only: 'sot' },
+  { t: 'Piso 1 · Parqueadero · 10 carros + 4 motos', p: [22, -1.2, 26.4], l: 'sot', cls: 'note sm', only: 'sot' },
   { t: 'Rampa 13.6 % → N-2.96', p: [26, -1.6, 10.4], l: 'sot', cls: 'note sm', only: 'sot' },
   { t: 'Volumen punto fijo ≈ (aprox.)', p: [18.926502, 23.226502, 11], l: 'cub', cls: 'note sm' },
 ].map((f) => { const el = document.createElement('div'); el.className = f.cls; el.textContent = f.t; labels.appendChild(el); return { ...f, el }; });
@@ -1244,10 +1355,14 @@ function grid(segs) { const G = new Map(); for (const s of segs) { const x0 = Ma
 const SEGS_SOT = [...segsOf([...I.sotx.walls_in, ...I.sotx.walls_out]), ...segsOf(I.sotx.cols_in), ...SV.segs,
   ...SOT8.planters.flatMap(([a, z0, b, z1]) => segsOf([{ o: [[a, z0], [b, z0], [b, z1], [a, z1]] }])),
   ...VEH.cars.filter((p) => p.n !== DEMO_SPOT).flatMap((p) => segsOf([{ o: [[p.xMin, p.zMin], [p.xMax, p.zMin], [p.xMax, p.zMax], [p.xMin, p.zMax]] }])),
-  ...VEH.motos.flatMap((m) => segsOf([{ o: [[m.xMin, m.zMin], [m.xMax, m.zMin], [m.xMax, m.zMax], [m.xMin, m.zMax]] }])), [STR.x0, STR.zm, STR.x0, STR.z1]];
+  ...VEH.motos.flatMap((m) => segsOf([{ o: [[m.xMin, m.zMin], [m.xMax, m.zMin], [m.xMax, m.zMax], [m.xMin, m.zMax]] }]))];
+const PARK_WALLS = [
+  [PARK_STAIR.x0, PARK_STAIR.z0, PARK_STAIR.xl, PARK_STAIR.z0],
+  [PARK_STAIR.land0, PARK_STAIR.z1, PARK_STAIR.xl, PARK_STAIR.z1],
+];
 const SEGS_GROUND = [[1.2, 3.97, 7.884, 3.97], [0, 0.49, 0, 0.64], [0, 6.74, 0, 6.89], [-0.12, 0.49, 0.12, 0.49], [-0.12, 6.89, 0.12, 6.89], [0.1, 6.74, 7.884, 6.74], [7.884, 6.4, 7.884, 6.74], [7.884, 3.9, 7.884, 4.1]];
 const GRID = {
-  sot: grid([...SEGS_SOT, ...W.seg.stair, ...W.seg.elev]),
+  sot: grid([...SEGS_SOT, ...PARK_WALLS, ...W.seg.elev]),
   p1: grid([...W.seg.tip, ...W.seg.stair, ...W.seg.elev]),
   tip: grid([...W.seg.tip, ...W.seg.stair, ...W.seg.elev]),
 };
@@ -1276,9 +1391,17 @@ function blockedAt(x, z, ox, oz, key, lvl) {
 // superficies caminables (escalera / cabina / losas / rampa / sótano)
 function cands(x, z) {
   const out = [];
-  if (x >= STR.x0 && x <= STR.xl && z >= STR.z0 && z <= STR.z1) { for (const P of PAIRS) { const y = stairY(P, x, z); if (y != null) out.push(y); } return out; }
   if (x > CI.x0 && x < CI.x1 + 0.03 && z > CI.z0 && z < CI.z1) { out.push(EV.y); return out; }
-  if (x >= CI.x1 && x <= ED[1] + 0.03 && z > ED[2] && z < ED[3]) { out.push(EV.y); FLOORS.forEach((f) => out.push(LEVY[f])); return out; }
+  if (x >= CI.x1 && x <= ED[1] + 0.08 && z > ED[2] - 0.05 && z < ED[3] + 0.05) { out.push(EV.y); FLOORS.forEach((f) => out.push(stopY(f))); return out; }
+  const onStair = PAIRS.some((P) => { const F = P.foot || STR; return x >= Math.min(F.land0 || F.x0, F.x0) && x <= F.xl && z >= F.z0 && z <= F.z1; });
+  if (onStair) {
+    for (const P of PAIRS) { const y = stairY(P, x, z); if (y != null) out.push(y); }
+    if (x >= DECK.x0 - 0.08 && x <= DECK.x1 + 0.08 && z >= DECK.z0 - 0.08 && z <= DECK.z1 + 0.08) out.push(PARK_CORE_Y);
+    // La salida al corredor es el borde oeste de la planta tipo, en el parqueadero y en la torre.
+    if (x >= 19.25 && x <= STR.x0 + 0.12) out.push(LEVY.p1);
+    if (x >= 19.25 && x <= STR.x0 + 0.12) for (const id of TIPS) out.push(LEVY[id]);
+    if (out.length) return out;
+  }
   if (x > SH[0] - 0.1 && x < ED[1] && z > SH[1] - 0.1 && z < SH[3] + 0.1) return out;
   if (onRamp(x, z) || (x >= MOUTH_X0 && x <= RAMP.x1 + 0.05 && z >= RAMP_S - APRON && z <= RAMP_S + 0.2)) out.push(driveY(x, z));
   else {
@@ -1286,16 +1409,27 @@ function cands(x, z) {
     const sr = SV.at(x, z); if (sr) out.push(sr.fy);
     if (pip(S.foot4, x, z) && x > 7.6) out.push(RAMP.low);
   }
+  if (x >= DECK.x0 - 0.05 && x <= DECK.x1 + 0.05 && z >= DECK.z0 - 0.05 && z <= DECK.z1 + 0.05) out.push(PARK_CORE_Y);
   if (pipH(W.walk.p1, x, z)) out.push(LEVY.p1);
   if (pipH(W.walk.tip, x, z)) for (const id of TIPS) out.push(LEVY[id]);
   return out;
 }
-function pickH(x, z, y) { let best = null; for (const h of cands(x, z)) if (h <= y + STEPH && (best === null || h > best)) best = h; if (best !== null && y - best > 0.6) return null; return best; }
+function pickH(x, z, y) {
+  const hs = cands(x, z);
+  let best = null;
+  for (const h of hs) if (h <= y + STEPH && (best === null || h > best)) best = h;
+  const onDeck = x >= DECK.x0 - 0.08 && x <= DECK.x1 + 0.08 && z >= DECK.z0 - 0.08 && z <= DECK.z1 + 0.08;
+  if (onDeck) for (const h of hs) if (Math.abs(h - PARK_CORE_Y) < 0.03 && h <= y + 0.72 && (best === null || h > best)) best = h;
+  const drop = best !== null && Math.abs(best - PARK_CORE_Y) < 0.03 ? 0.72 : 0.6;
+  if (best !== null && y - best > drop) return null;
+  return best;
+}
 // ---------- interacción ----------
 function roomAt(x, z, lvl) { if (!/^p[1-6]$/.test(lvl)) return null; for (const r of W.rooms) if (r.type !== 'hall' && pipH([r], x, z)) return r; if (pipH(I.hallFloor, x, z)) return W.rooms.find((r) => r.type === 'hall'); return null; }
 const NAMEAPT = { '01': 'Tipo 1', '02': 'Tipo 1', '03': 'Tipo 2', '04': 'Tipo 3' };
 function doorLabel(d, lvl) { if (d.svc) return d.label; const r = roomAt(FP.x, FP.z, lvl); const other = r && r.id === d.ra ? d.rb : d.ra; const ro = W.rooms.find((q) => q.id === other); if (d.entry) { const a = W.rooms.find((q) => q.id === d.ra)?.apt || W.rooms.find((q) => q.id === d.rb)?.apt; return a ? 'Apto ' + (+lvl.slice(1) * 100 + +a) : 'Apartamento'; } return ro ? ro.name : ''; }
-function nearElev() { return !FP.inCab && Math.abs(FP.y - LEVY[FP.lvl]) < 0.3 && FP.x > ED[1] - 0.05 && FP.x < ED[1] + 1.6 && FP.z > ED[2] - 0.9 && FP.z < ED[3] + 0.9; }
+function stopY(id) { return id === 'sot' ? PARK_CORE_Y : LEVY[id]; }
+function nearElev() { const yRef = FP.lvl === 'sot' ? PARK_CORE_Y : LEVY[FP.lvl]; return !FP.inCab && Math.abs(FP.y - yRef) < 0.45 && FP.x > ED[1] - 0.05 && FP.x < ED[1] + 1.6 && FP.z > ED[2] - 0.9 && FP.z < ED[3] + 0.9; }
 function inCabin() { return FP.x > CI.x0 - 0.05 && FP.x < CI.x1 + 0.12 && FP.z > CI.z0 && FP.z < CI.z1 && Math.abs(FP.y - EV.y) < 0.4; }
 function findFocus() {
   const fx = -Math.sin(FP.yaw), fz = -Math.cos(FP.yaw); let best = null, bs = 1e9; const E = LEV[FP.lvl];
@@ -1336,10 +1470,10 @@ function evCall(f) { evRequest(f, FP.inCab ? 'cab' : 'land'); }
 function evNext() {
   if (!EV.q.length) { EV.state = 'idle'; EV.target = null; return; }
   // siguiente parada: la más cercana en la dirección actual (o la más cercana si no hay dirección)
-  const yi = EV.y; let best = null, bd = 1e9; for (const f of EV.q) { const d = LEVY[f] - yi; const pen = EV.lastDir && Math.sign(d) !== EV.lastDir ? 100 : 0; if (Math.abs(d) + pen < bd) { bd = Math.abs(d) + pen; best = f; } }
+  const yi = EV.y; let best = null, bd = 1e9; for (const f of EV.q) { const d = stopY(f) - yi; const pen = EV.lastDir && Math.sign(d) !== EV.lastDir ? 100 : 0; if (Math.abs(d) + pen < bd) { bd = Math.abs(d) + pen; best = f; } }
   EV.q = EV.q.filter((f) => f !== best); EV.target = best;
-  if (Math.abs(LEVY[best] - EV.y) < 1e-3) { EV.fi = FLOORS.indexOf(best); EV.target = null; EV.setCallLamp(best, false); evOpen(); return; }
-  EV.state = 'moving'; EV.t = 0; EV.y0 = EV.y; EV.y1 = LEVY[best]; EV.dir = Math.sign(EV.y1 - EV.y0); EV.lastDir = EV.dir;
+  if (Math.abs(stopY(best) - EV.y) < 1e-3) { EV.fi = FLOORS.indexOf(best); EV.target = null; EV.setCallLamp(best, false); evOpen(); return; }
+  EV.state = 'moving'; EV.t = 0; EV.y0 = EV.y; EV.y1 = stopY(best); EV.dir = Math.sign(EV.y1 - EV.y0); EV.lastDir = EV.dir;
   const D = Math.abs(EV.y1 - EV.y0), ta = EVV.vmax / EVV.acc;
   if (D < EVV.vmax * ta) { EV.ta = Math.sqrt(D / EVV.acc); EV.vp = EVV.acc * EV.ta; EV.tc = 0; } else { EV.ta = ta; EV.vp = EVV.vmax; EV.tc = (D - EVV.vmax * ta) / EVV.vmax; }
   EV.dur = 2 * EV.ta + EV.tc; EV.D = D; hum(true); EV.drawPanel(null); lastHud = '';
@@ -1363,7 +1497,7 @@ function evUpdate(dt) {
   if (EV.state !== 'idle' && EV.state !== 'open') MOV.t = performance.now();
   W.cab.position.y = EV.y; EV.setDoorsVisual();
   // indicador: piso más cercano a la posición REAL de la cabina (se actualiza al pasar cada piso; antes la botonera mostraba el piso de salida todo el viaje)
-  let near = FLOORS[0]; for (const f of FLOORS) if (Math.abs(LEVY[f] - EV.y) < Math.abs(LEVY[near] - EV.y)) near = f;
+  let near = FLOORS[0]; for (const f of FLOORS) if (Math.abs(stopY(f) - EV.y) < Math.abs(stopY(near) - EV.y)) near = f;
   const lab = FLABEL[near] + '|' + EV.dir + '|' + EV.target + '|' + EV.q.join(','); if (lab !== lastInd) { lastInd = lab; EV.curLabel = FLABEL[near]; EV.drawInd(FLABEL[near], EV.dir); EV.drawPanel(null); lastHud = ''; }
 }
 // ---------- puertas ----------
@@ -1441,6 +1575,7 @@ function fpTeleport(k, instant) {
   const go = () => {
     FP.auto = null;
     if (TPP[k]) { const [x, z, yaw, y] = TPP[k]; FP.x = x; FP.z = z; FP.yaw = yaw; FP.y = y; }
+    else if (k === 'sot') { FP.x = 20.0; FP.z = 8.7; FP.yaw = Math.PI; FP.y = floorY(20.0, 8.7); }
     else { const id = k === 'acceso' ? 'p1' : k; FP.x = 20.5; FP.z = 10.69; FP.yaw = Math.PI / 2; FP.y = LEVY[id]; }
     FP.pitch = 0; fpRefresh(true);
   };
@@ -1466,11 +1601,12 @@ const hud = { where: $('#fpWhere'), sub: $('#fpSub'), prompt: $('#fpPrompt'), el
 function placeName() {
   const lvl = FP.lvl;
   if (FP.inCab) return ['Ascensor', EV.state === 'moving' ? (EV.dir > 0 ? 'Subiendo ▲ ' : 'Bajando ▼ ') + EV.curLabel + (EV.target ? ' → ' + FLABEL[EV.target] : '') : 'Piso ' + EV.curLabel];
-  if (FP.x >= STR.x0 && FP.x <= STR.xl && FP.z >= STR.z0 && FP.z <= STR.z1) { const lo = FLOORS.slice().reverse().find((f) => LEVY[f] <= FP.y + 0.05) || 'sot'; const hi = FLOORS[FLOORS.indexOf(lo) + 1]; return ['Escalera', Math.abs(FP.y - LEVY[lo]) < 0.05 ? (lo === 'sot' ? 'Sótano' : 'Piso ' + FLABEL[lo]) : 'Entre ' + (lo === 'sot' ? 'sótano' : 'piso ' + FLABEL[lo]) + ' y piso ' + FLABEL[hi]]; }
-  if (lvl === 'sot' && SV.at(FP.x, FP.z)) { const r = SV.at(FP.x, FP.z); return ['Sótano · ' + r.name, r.area.toFixed(2).replace('.', ',') + ' m² (cuadro de áreas PL_A004) · altura libre ≈' + r.clear.toFixed(2).replace('.', ',') + ' m'] }
-  if (lvl === 'sot') return [FP.z < 7.2 && FP.x < 24 ? 'Rampa de acceso' : 'Sótano', FP.x >= 24.15 ? 'Pendiente 13,6 %' : 'Parqueaderos · N-2.96'];
-  if (lvl === 'p1') { if (FP.x < 2) return ['Acceso oeste', 'Portón ED. ALMENDRA · nivel de calle']; return ['Piso 1', 'Apartamentos']; }
-  const r = roomAt(FP.x, FP.z, lvl); const fl = +lvl.slice(1);
+  const onStairBox = (FP.x >= PARK_STAIR.land0 && FP.x <= PARK_STAIR.xl + 0.15 && FP.z >= PARK_STAIR.z0 && FP.z <= PARK_STAIR.z1) || (FP.x >= STR.x0 && FP.x <= STR.xl && FP.z >= STR.z0 && FP.z <= STR.z1);
+  if (onStairBox) { const lo = FLOORS.slice().reverse().find((f) => stopY(f) <= FP.y + 0.08) || 'sot'; const hi = FLOORS[FLOORS.indexOf(lo) + 1]; return ['Escalera', Math.abs(FP.y - stopY(lo)) < 0.12 ? ('Piso ' + FLABEL[lo]) : ('Entre piso ' + FLABEL[lo] + ' y piso ' + FLABEL[hi])]; }
+  if (lvl === 'sot' && SV.at(FP.x, FP.z)) { const r = SV.at(FP.x, FP.z); return ['Piso 1 · ' + r.name, r.area.toFixed(2).replace('.', ',') + ' m² · altura libre ≈' + r.clear.toFixed(2).replace('.', ',') + ' m'] }
+  if (lvl === 'sot') return [FP.z < 7.2 && FP.x < 24 ? 'Rampa de acceso' : 'Piso 1 · Parqueadero', FP.x >= 24.15 ? 'Pendiente 13,6 %' : 'Plazas del plano de parqueadero'];
+  if (lvl === 'p1') { if (FP.x < 2) return ['Acceso oeste', 'Portón ED. ALMENDRA · nivel de calle']; return ['Piso ' + FLABEL.p1, 'Apartamentos']; }
+  const r = roomAt(FP.x, FP.z, lvl); const fl = +FLABEL[lvl];
   if (!r) return ['Piso ' + fl, ''];
   if (r.type === 'hall') return ['Piso ' + fl + ' · Hall', 'Aptos ' + fl + '01–' + fl + '04 · ascensor · escalera'];
   return ['Piso ' + fl + ' · Apto ' + (fl * 100 + +r.apt) + ' (' + NAMEAPT[r.apt] + ')', r.name + (r.area ? ' · ' + r.area.toFixed(2).replace('.', ',') + ' m²' : '') + ' · amoblado ilustrativo'];
@@ -1481,7 +1617,7 @@ function fpHud() {
   let pr = '', act = '', ek = '';
   const f = FP.focus;
   if (FP.auto) pr = '<span class="auto">Recorrido automático…</span>';
-  else if (FP.inCab) { pr = EV.state === 'moving' ? (EV.dir > 0 ? '▲ Subiendo' : '▼ Bajando') + ' · piso ' + EV.curLabel + (EV.target ? ' → ' + FLABEL[EV.target] : '') : 'Elige el piso: mira la botonera y <b>E</b>/clic, o teclas <b>1–7</b> · <b>0</b> = Sótano · <b>O</b> abrir · <b>C</b> cerrar'; act = EV.state === 'open' || EV.state === 'opening' ? 'Cerrar' : 'Abrir'; ek = 'cab'; }
+  else if (FP.inCab) { pr = EV.state === 'moving' ? (EV.dir > 0 ? '▲ Subiendo' : '▼ Bajando') + ' · piso ' + EV.curLabel + (EV.target ? ' → ' + FLABEL[EV.target] : '') : 'Elige el piso: mira la botonera y <b>E</b>/clic, o teclas <b>1–7</b> (1 = parqueadero) · <b>O</b> abrir · <b>C</b> cerrar'; act = EV.state === 'open' || EV.state === 'opening' ? 'Cerrar' : 'Abrir'; ek = 'cab'; }
   else if (nearElev()) { const here = evHere(FP.lvl); pr = here && EV.door > 0.6 ? 'Puertas abiertas · <b>camina</b> hacia la cabina y elige el piso adentro' : EV.target === FP.lvl || EV.q.includes(FP.lvl) ? 'Llamada registrada · la cabina viene (piso ' + EV.curLabel + ')' + (FP.hint ? ' · entra y elige ' + FLABEL[FP.hint] : '') : '<b>E</b> Llamar ascensor'; act = here && EV.door > 0.6 ? 'Mantener' : 'Llamar'; ek = 'land'; }
   else if (f) { if (f.kind === 'door' || f.kind === 'ent') { act = f.o.tgt ? 'Cerrar' : 'Abrir'; const que = f.kind === 'ent' ? 'la puerta del lobby' : ('la puerta · ' + doorLabel(f.o, FP.lvl)); pr = `<b>E</b> Presiona E / toca para ${act.toLowerCase()} ${que}`; } else if (f.kind === 'bal') { act = f.o.tgt ? 'Cerrar' : 'Abrir'; pr = `<b>E</b> Presiona E / toca para ${act.toLowerCase()} la puerta‑ventana del balcón`; } else if (f.kind === 'ped' || f.kind === 'rex') { act = 'Abrir'; pr = '<b>E</b> Presiona E / toca para abrir la puerta peatonal'; } else if (f.kind === 'veh') { act = GT.v1.tgt ? 'Cerrar' : 'Abrir'; pr = `<b>V</b> Presiona V / toca para ${act.toLowerCase()} el portón`; } }
   const kp = kioskPrompt(); if (kp && !FP.inCab) pr = kp;
@@ -1492,7 +1628,7 @@ function fpHud() {
   // panel de ascensor contextual
   hud.elev.classList.toggle('show', !!ek); document.body.classList.toggle('elevshow', !!ek);
   if (ek) {
-    $('#elevTitle').textContent = ek === 'cab' ? 'Ascensor · cabina' : 'Ascensor · ' + (FP.lvl === 'sot' ? 'Sótano' : 'Piso ' + FLABEL[FP.lvl]);
+    $('#elevTitle').textContent = ek === 'cab' ? 'Ascensor · cabina' : 'Ascensor · ' + (FP.lvl === 'sot' ? 'Piso 1 · Parqueadero' : 'Piso ' + FLABEL[FP.lvl]);
     $('#elevInd').innerHTML = `<span>${EV.curLabel || ''}</span><i>${EV.dir > 0 ? '▲' : EV.dir < 0 ? '▼' : ''}</i>`;
     $('#elevCall').style.display = ek === 'land' ? '' : 'none';
     document.querySelectorAll('#elevKeys [data-f]').forEach((b) => { b.classList.toggle('on', EV.target === b.dataset.f || EV.q.includes(b.dataset.f)); b.classList.toggle('cur', FLOORS[EV.fi] === b.dataset.f && EV.state !== 'moving'); });
@@ -1574,7 +1710,7 @@ function fpUpdate(dt) {
   document.body.classList.toggle('neargate', FP.lvl === 'p1' && FP.x < 4 && Math.abs(FP.y) < 0.5);
 }
 // ---------- entradas ----------
-const KEYF = { Digit0: 'sot', Numpad0: 'sot', KeyB: 'sot', Digit1: 'p1', Digit2: 'p2', Digit3: 'p3', Digit4: 'p4', Digit5: 'p5', Digit6: 'p6', Numpad1: 'p1', Numpad2: 'p2', Numpad3: 'p3', Numpad4: 'p4', Numpad5: 'p5', Numpad6: 'p6' };
+const KEYF = { Digit1: 'sot', Numpad1: 'sot', KeyB: 'sot', Digit2: 'p1', Digit3: 'p2', Digit4: 'p3', Digit5: 'p4', Digit6: 'p5', Digit7: 'p6', Numpad2: 'p1', Numpad3: 'p2', Numpad4: 'p3', Numpad5: 'p4', Numpad6: 'p5', Numpad7: 'p6' };
 addEventListener('keydown', (e) => { if (!FP.on) return; FP.keys[e.code] = true;
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'KeyV') openVeh(!GT.v1.tgt);
@@ -1652,7 +1788,7 @@ function mkMap(kind) {
 const MAPS = { tip: mkMap('tip'), p1: mkMap('p1'), sot: mkMap('sot') };
 function drawMini() {
   const Wd = mini.width, Ht = mini.height; mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.clearRect(0, 0, Wd, Ht);
-  const kind = /^p[2-7]$/.test(FP.lvl) ? 'tip' : FP.lvl; const img = MAPS[kind] || MAPS.tip;
+  const kind = /^p[1-6]$/.test(FP.lvl) ? 'tip' : FP.lvl; const img = MAPS[kind] || MAPS.tip;
   const zoom = 1.0; const view = 13; // metros visibles
   const s = Wd / view;
   mctx.save(); mctx.beginPath(); mctx.roundRect(0, 0, Wd, Ht, 22); mctx.clip(); mctx.fillStyle = '#0a0e13'; mctx.fillRect(0, 0, Wd, Ht);
@@ -1660,38 +1796,68 @@ function drawMini() {
   mctx.drawImage(img, 0, 0);
   // puertas abiertas/cerradas del nivel
   const E = LEV[FP.lvl]; if (E && E.doors.length) { mctx.strokeStyle = '#ffd59a'; mctx.lineWidth = 0.07 * MMS; for (const d of E.doors) { const sg = d.seg(); mctx.beginPath(); mctx.moveTo((sg[0] - MX0) * MMS, (sg[1] - MZ0) * MMS); mctx.lineTo((sg[2] - MX0) * MMS, (sg[3] - MZ0) * MMS); mctx.stroke(); } }
-  if (kind === 'tip') { mctx.fillStyle = '#fff'; mctx.font = `700 ${0.5 * MMS}px Segoe UI,Arial`; mctx.textAlign = 'center'; const fl = +FP.lvl.slice(1); for (const [x, z, n] of [[24.8, 18.2, 1], [19.6, 18.2, 2], [24.0, 5.6, 3], [11.6, 2.9, 4]]) mctx.fillText(String(fl * 100 + n), (x - MX0) * MMS, (z - MZ0) * MMS); }
+  if (kind === 'tip') { mctx.fillStyle = '#fff'; mctx.font = `700 ${0.5 * MMS}px Segoe UI,Arial`; mctx.textAlign = 'center'; const fl = +FLABEL[FP.lvl]; for (const [x, z, n] of [[24.8, 18.2, 1], [19.6, 18.2, 2], [24.0, 5.6, 3], [11.6, 2.9, 4]]) mctx.fillText(String(fl * 100 + n), (x - MX0) * MMS, (z - MZ0) * MMS); }
   mctx.restore();
   // jugador (centro) con cono de visión
   const a = -FP.yaw - Math.PI / 2; const cx = Wd / 2, cy = Ht / 2;
   mctx.fillStyle = 'rgba(53,211,255,.22)'; mctx.beginPath(); mctx.moveTo(cx, cy); mctx.arc(cx, cy, 70, a - 0.55, a + 0.55); mctx.closePath(); mctx.fill();
   mctx.fillStyle = '#35d3ff'; mctx.beginPath(); mctx.arc(cx, cy, 8, 0, 6.29); mctx.fill(); mctx.strokeStyle = '#fff'; mctx.lineWidth = 3; mctx.stroke();
   mctx.fillStyle = 'rgba(8,12,18,.8)'; mctx.fillRect(0, Ht - 40, Wd, 40); mctx.fillStyle = '#e8e2d6'; mctx.font = '600 22px Segoe UI,Arial'; mctx.textAlign = 'left';
-  mctx.fillText(FP.inCab ? 'Ascensor · ' + (EV.curLabel === 'S' ? 'Sótano' : 'Piso ' + EV.curLabel) : FP.lvl === 'sot' ? 'Sótano' : 'Piso ' + FLABEL[FP.lvl], 14, Ht - 13);
+  mctx.fillText(FP.inCab ? 'Ascensor · Piso ' + EV.curLabel : FP.lvl === 'sot' ? 'Piso 1 · Parqueadero' : 'Piso ' + FLABEL[FP.lvl], 14, Ht - 13);
 }
 
 window.__intVis = () => { if (!FP.on) intVisOrbit(); };
 
 
-// ---------- v6: calidad / rendimiento (Auto por defecto: baja resolución o sombras si el cuadro tarda) ----------
-const QL = [{ n: 'Baja', dpr: 0.75, sh: 0 }, { n: 'Media', dpr: 1.0, sh: 1024 }, { n: 'Alta', dpr: 1.5, sh: 2048 }];
-const QUAL = { mode: 'auto', lv: isMobile ? 1 : 2, acc: 0, n: 0, tEval: 0, good: 0, fps: 0, ms: 0, tUI: 0 };
-try { const sv = localStorage.getItem('almendraQ'); if (sv) QUAL.mode = sv; } catch (_) {}
+// ---------- calidad: Ultra es el tope (resolución x2, sombra suave 4096). Auto sube hasta ahí si el cuadro aguanta. ----------
+const QL = [
+  { n: 'Baja', dpr: 0.75, sh: 0, aniso: 1, soft: false },
+  { n: 'Media', dpr: 1, sh: 1024, aniso: 4, soft: false },
+  { n: 'Alta', dpr: 1.5, sh: 2048, aniso: 8, soft: true },
+  { n: 'Ultra', dpr: 2, sh: 4096, aniso: 16, soft: true },
+];
+const QMAP = { baja: 0, media: 1, alta: 2, ultra: 3 };
+const QUAL = { mode: isMobile ? 'media' : 'ultra', lv: isMobile ? 1 : 3, acc: 0, n: 0, tEval: 0, good: 0, fps: 0, ms: 0, tUI: 0 };
+try {
+  const sv = localStorage.getItem('almendraQ');
+  if (sv === 'baja' || sv === 'media') QUAL.mode = sv;
+  else if (!isMobile && (sv === 'alta' || sv === 'auto' || sv === 'ultra' || !sv)) QUAL.mode = 'ultra';
+  else if (sv) QUAL.mode = sv;
+} catch (_) {}
+function applyAniso(n) {
+  const max = renderer.capabilities.getMaxAnisotropy();
+  const a = Math.min(max, n);
+  const seen = new Set();
+  scene.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'emissiveMap']) {
+      const t = m[k]; if (!t || seen.has(t.uuid)) continue; seen.add(t.uuid); if (t.anisotropy !== a) t.anisotropy = a;
+    }
+  });
+}
 function applyQuality(lv) {
-  QUAL.lv = lv; const q = QL[lv];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr));
+  QUAL.lv = Math.max(0, Math.min(QL.length - 1, lv)); const q = QL[QUAL.lv];
+  const ratio = QUAL.lv >= 3 ? Math.max(q.dpr, Math.min(devicePixelRatio || 1, 2)) : Math.min(devicePixelRatio || 1, q.dpr);
+  renderer.setPixelRatio(ratio);
+  renderer.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   const want = q.sh > 0; if (sun.castShadow !== want) sun.castShadow = want;
   if (want && sun.shadow.mapSize.x !== q.sh) { sun.shadow.mapSize.set(q.sh, q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  if (W.FUR && W.FUR.setQuality) W.FUR.setQuality(lv); // v7: vidrio de ducha con transmisión solo en Alta; herrajes/detalles ocultos en Baja
+  applyAniso(q.aniso);
+  if (W.FUR && W.FUR.setQuality) W.FUR.setQuality(QUAL.lv);
   resize(); shadowDirty(); const el = $('#qLvl'); if (el) el.textContent = q.n;
 }
-function setQuality(m) { QUAL.mode = m; try { localStorage.setItem('almendraQ', m); } catch (_) {} if (m !== 'auto') applyQuality({ baja: 0, media: 1, alta: 2 }[m]); else applyQuality(GL_SOFT ? 0 : 1); QUAL.acc = QUAL.n = 0; QUAL.good = 0; const s2 = $('#qSel'); if (s2) s2.value = m; }
+function setQuality(m) {
+  QUAL.mode = m; try { localStorage.setItem('almendraQ', m); } catch (_) {}
+  if (m === 'auto') applyQuality(GL_SOFT ? 0 : (isMobile ? 1 : 3));
+  else applyQuality(GL_SOFT ? 0 : QMAP[m]);
+  QUAL.acc = QUAL.n = 0; QUAL.good = 0; const s2 = $('#qSel'); if (s2) s2.value = m;
+}
 function qualTick(dt, now) {
   if (!(dt > 0) || dt > 0.5) return; QUAL.acc += dt; QUAL.n++;
   if (now - QUAL.tUI > 500) { QUAL.ms = QUAL.acc / QUAL.n * 1000; QUAL.fps = 1000 / QUAL.ms; const el = $('#fps'); if (el) el.textContent = Math.round(QUAL.fps) + ' fps'; showGLR(); QUAL.tUI = now;
     if (QUAL.mode === 'auto' && document.visibilityState === 'visible') {
       if (QUAL.ms > 26 && QUAL.lv > 0) { QUAL.good = 0; applyQuality(QUAL.lv - 1); }
-      else if (QUAL.ms < 13 && QUAL.lv < 2) { if (++QUAL.good >= 10) { QUAL.good = 0; applyQuality(QUAL.lv + 1); } } else QUAL.good = 0;
+      else if (QUAL.ms < 12 && QUAL.lv < QL.length - 1) { if (++QUAL.good >= 8) { QUAL.good = 0; applyQuality(QUAL.lv + 1); } } else QUAL.good = 0;
     }
     QUAL.acc = 0; QUAL.n = 0; }
 }

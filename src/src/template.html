@@ -149,7 +149,7 @@ body.fp #side,body.fp #panel{display:none}
 <body>
 <canvas id="c"></canvas>
 <div id="labels"></div>
-<header class="glass"><div class="logo">V</div><div><div class="b">VISIONYX · URBAN</div><h1>Edificio Almendra — Modelo 3D</h1><div class="s">PLANEX · Cocorná, Antioquia · 6 pisos + sótano</div></div></header>
+<header class="glass"><div class="logo">V</div><div><div class="b">VISIONYX · URBAN</div><h1>Edificio Almendra — Modelo 3D</h1><div class="s">PLANEX · Cocorná, Antioquia · piso 1 parqueadero · pisos 2 a 7</div></div></header>
 <button id="menuBtn" class="btn">☰ Controles</button>
 <aside id="side" class="glass">
  <button id="bFP" class="btn w fpb">Recorrer por dentro</button>
@@ -158,9 +158,9 @@ body.fp #side,body.fp #panel{display:none}
   <button class="btn on" data-view="general">Vista general</button>
   <button class="btn" data-view="fachada">Fachada principal</button>
   <button class="btn" data-view="ingreso">Ingreso</button>
-  <button class="btn" data-view="sotano">Sótano</button>
+  <button class="btn" data-view="sotano">Parqueadero</button>
   <button class="btn" data-view="rampa">Rampa</button>
-  <button class="btn" data-view="tipo">Planta tipo (piso 6)</button>
+  <button class="btn" data-view="tipo">Planta tipo (piso 7)</button>
  </div>
  <h3>CAPAS</h3>
  <label class="sw"><span><b></b>Sistema URBAN</span><input id="tUrban" type="checkbox" checked></label>
@@ -189,12 +189,12 @@ body.fp #side,body.fp #panel{display:none}
 <aside id="panel" class="glass"></aside>
 <div id="tip" class="glass"></div>
 <div id="fp">
- <div id="fpTop" class="glass"><div class="loc"><b id="fpWhere">Andén</b><span id="fpSub"></span></div><span class="fh">WASD mover · clic = mirar con ratón · Shift correr · <b>E</b>/clic interactuar · 0–6 pisos en el ascensor · M sonido · Esc salir</span><span class="fm">Joystick mover · arrastra para mirar · botón ● interactuar</span><button id="snd" class="btn">🔇 Sonido</button><button id="fpExit" class="btn">Salir</button></div>
- <div id="fpFloors" class="glass"><small>IR A</small><button class="btn" data-tp="p6">6</button><button class="btn" data-tp="p5">5</button><button class="btn" data-tp="p4">4</button><button class="btn" data-tp="p3">3</button><button class="btn" data-tp="p2">2</button><button class="btn" data-tp="p1">1</button><button class="btn" data-tp="sot">S</button><button class="btn" data-tp="inicio" title="Andén">⌂</button></div>
+ <div id="fpTop" class="glass"><div class="loc"><b id="fpWhere">Andén</b><span id="fpSub"></span></div><span class="fh">WASD mover · clic = mirar con ratón · Shift correr · <b>E</b>/clic interactuar · 1–7 pisos en el ascensor · M sonido · Esc salir</span><span class="fm">Joystick mover · arrastra para mirar · botón ● interactuar</span><button id="snd" class="btn">🔇 Sonido</button><button id="fpExit" class="btn">Salir</button></div>
+ <div id="fpFloors" class="glass"><small>IR A</small><button class="btn" data-tp="p6">7</button><button class="btn" data-tp="p5">6</button><button class="btn" data-tp="p4">5</button><button class="btn" data-tp="p3">4</button><button class="btn" data-tp="p2">3</button><button class="btn" data-tp="p1">2</button><button class="btn" data-tp="sot">1</button><button class="btn" data-tp="inicio" title="Andén">⌂</button></div>
  <div id="fpPrompt"></div>
  <div id="fpToast"></div>
  <div id="elev" class="glass"><div class="eh"><span id="elevTitle">Ascensor</span><div id="elevInd"></div></div>
-  <div id="elevSt" style="font:600 12px Segoe UI,Arial;color:#ffd59a;margin:2px 0 6px">Puertas cerradas</div><div id="elevKeysH" style="font:500 10.5px Segoe UI,Arial;opacity:.7;margin-bottom:4px"></div><div id="elevKeys"><button class="ek" data-f="p6">6</button><button class="ek" data-f="p5">5</button><button class="ek" data-f="p4">4</button><button class="ek" data-f="p3">3</button><button class="ek" data-f="p2">2</button><button class="ek" data-f="p1">1</button><button class="ek" data-f="sot">S</button></div>
+  <div id="elevSt" style="font:600 12px Segoe UI,Arial;color:#ffd59a;margin:2px 0 6px">Puertas cerradas</div><div id="elevKeysH" style="font:500 10.5px Segoe UI,Arial;opacity:.7;margin-bottom:4px"></div><div id="elevKeys"><button class="ek" data-f="p6">7</button><button class="ek" data-f="p5">6</button><button class="ek" data-f="p4">5</button><button class="ek" data-f="p3">4</button><button class="ek" data-f="p2">3</button><button class="ek" data-f="p1">2</button><button class="ek" data-f="sot">1</button></div>
   <div class="er"><button id="elevCall" class="btn">Llamar</button><button id="elevOpen" class="btn">◀▶ Abrir</button><button id="elevClose" class="btn">▶◀ Cerrar</button></div>
   <div class="en">Llama la cabina, camina adentro y elige el piso: las puertas se cierran y viajas dentro de la cabina hasta el piso elegido. Sin selección, la cabina queda quieta con puertas cerradas.</div></div>
  <div id="fpAct"><button id="fpOpen" class="btn">Abrir peatonal (app / salida)</button><button id="fpVeh" class="btn">Portón vehicular (V)</button></div>
@@ -217,10 +217,10 @@ body.fp #side,body.fp #panel{display:none}
 </footer>
 <div id="approx"><div class="glass">
  <h2>Qué viene del plano y qué es aproximado</h2>
- <p>No hay lobby. El piso 1 esta entero en N+2,3265, con el bajo de losa en N+2,1265, para dejar al menos 2,20 m sobre la rampa. Pisos 2 a 6 y la cubierta suben lo mismo. Carros y personas entran por el porton.</p>
+ <p>El piso 1 es la planta de parqueadero: rampa oeste, pasillo oriente al 13,6 % y las plazas del plano. El terreno rodea esa planta; no la tapa. Donde hay torre, el cielo del parqueadero es la losa. Los apartamentos de la planta tipo (aptos 201 a 701) son los pisos 2 a 7. Carros y personas entran por el portón.</p>
  <h4>DEL PLANO (PL_A002 / A004 / A006)</h4>
  <ul><li>Muros, columnas y huella de la planta tipo (pisos 2–7) y del sótano, extraídos del vector del PDF (±0,1 m).</li>
- <li>Niveles: sotano N-2,96, calle N+0,00. Piso 1 en N+2,3265 (bajo de losa N+2,1265, galibo de carros al menos 2,20 m). Pisos 2 a 6 cada 2,70 m, hasta N+15,8265. Cubierta N+18,9265. El porton de bronce esta en el acceso oeste, a nivel de calle.</li>
+ <li>Niveles: piso 1 (parqueadero) baja hasta N−2,96, calle N+0,00. La losa sobre el parqueadero queda en N+2,3265 (bajo N+2,1265, gálibo de carros al menos 2,20 m). Pisos 2 a 7 cada 2,70 m, hasta N+15,8265. Cubierta N+18,9265. El portón de bronce está en el acceso oeste, a nivel de calle.</li>
  <li>Ventanas V-1…V-7 con antepecho/dintel del cuadro de ventanas; 9 parqueaderos + 4 motos con sus rectángulos de plaza, bordillos amarillos (0,14 × 4,49 m), flechas de circulación y rótulos «pend. 10.9 %» / «pend. 13.6 %» en su posición del vector; medidores de agua junto al ascensor.</li>
  <li><b>Cuartos de servicio bajo la rampa (v4, vector de PL_A004):</b> C. Útil 1 (3,29 m²), C. Útil 2 (3,26 m²), C. Eléctrico/Telecom (3,67 m²) y C. Basuras/Aseo (9,77 m²) — muros, divisiones, muro posterior inclinado, columnas, puertas con su giro hacia adentro (0,81 m; el de basuras tiene 2 puertas), buitrón gris con bajantes, poceta y 3 contenedores en su posición dibujada. Áreas según el cuadro de áreas del plano.</li></ul>
  <h4>RECORRIDO INTERIOR v3 — QUÉ SALE DEL PLANO</h4>
@@ -239,12 +239,12 @@ body.fp #side,body.fp #panel{display:none}
  <li><b>Amoblado ilustrativo:</b> camas, closets, sofás, comedores, mesones, lavaderos y lavamanos siguen los bloques del plano; alturas, colores, electrodomésticos, mesas redondas (inferidas del grupo de sillas) y espejos son supuestos. Sanitarios y platos de ducha se ubican con los símbolos del plano; la división de vidrio y la grifería son ilustrativas.</li>
  <li><b>Puertas:</b> alto 2,10 m, hojas de madera y manijas supuestas; se abren y cierran solo con E o con el botón (no al caminar cerca). En cocinas/salas abiertas el límite entre acabados es aproximado.</li>
  <li><b>Ascensor:</b> cabina, puertas de 2 hojas centrales, botonera, indicador, capacidad y velocidad NO están en los planos (ilustrativo; el viaje está acelerado para la demo).</li>
- <li><b>Escaleras:</b> entre pisos, 16 contrahuellas de 0,169 m. Del sotano al piso 1, 30 contrahuellas iguales de 0,176 m en el mismo tramo de 2,10 m. La escalera se corrio 2 m hacia el ascensor; el hueco sigue dentro del hall.</li>
+ <li><b>Escaleras:</b> entre pisos, 16 contrahuellas de 0,169 m y huella de 0,30 m. Del parqueadero al piso 2, las mismas 7 huellas de 0,30 m en el mismo tramo; la contrahuella sale más alta porque el desnivel es mayor. El vidrio del tramo llega a la baranda, a 1,05 m sobre la pisada. En la planta tipo el primer peldaño queda a 2,00 m de la puerta del ascensor (PL_A002).</li>
  <li><b>Entorno del recorrido</b> (cielo, montañas, edificios vecinos y árboles): ilustrativo. Colisión con muros ±0,1 m.</li></ul>
  <h4>OTROS SUPUESTOS DEL MODELO</h4>
- <ul> <li><b>Piso 1:</b> misma planta de apartamentos que los pisos 2 a 6 (PL_A002). No hay volumen esquemático ni lobby.</li>
+ <ul> <li><b>Piso 1:</b> la planta de parqueadero, tal cual el plano. <b>Pisos 2 a 7:</b> la planta tipo de apartamentos (PL_A002, aptos 201 a 701).</li>
  <li><b>Portón de bronce en el acceso oeste</b>, ancho 3,33 m (el del acceso en el plano nuevo), alto 2,60 m, a nivel de calle. La hoja peatonal se asume dentro de ese portón.</li><li><b>Hojas vehiculares:</b> fase 2 (motor/control por definir; ítems 43–44 del presupuesto). <b>Hoja peatonal:</b> se abre solo con URBAN (rostro en el kiosko, app o PIN); el kiosko va en la jamba fija, mirando a la calle.</li><li>Paso peatonal interior (baranda, muro de lindero) y <b>entrada al edificio</b> al final del paso: supuestos, sin datos en planos. <b>Letrero ED. ALMENDRA</b>: en la franja superior del portón, como en el render; tamaño aproximado.</li>
- <li><b>Perfil de rampa:</b> el plano nuevo escribe 13,6 % en el pasillo oriente y solo «pend. %» en el acceso oeste. El tramo oeste se reparte entre la calle (N±0,00) y el empalme con ese 13,6 %.</li><li><b>Recorrido por dentro:</b> escaleras caminables y ascensor operable (botonera S, 1–6); los botones «IR A» teletransportan con fundido.</li>
+ <li><b>Perfil de rampa:</b> el plano nuevo escribe 13,6 % en el pasillo oriente y solo «pend. %» en el acceso oeste. El tramo oeste se reparte entre la calle (N±0,00) y el empalme con ese 13,6 %.</li><li><b>Recorrido por dentro:</b> escaleras caminables y ascensor operable (botonera 1–7; el 1 es el parqueadero); los botones «IR A» teletransportan con fundido.</li>
  <li><b>Volumen de punto fijo en cubierta</b> (≈N+20,2, 3,90 m sobre la cubierta en N+16,34) y cubierta termoacústica: aproximados.</li>
  <li><b>Asignación de materiales a cada cara</b> de fachada (listones, gris, blanco, marcos): interpretación del cuadro de materiales, no del alzado exacto.</li>
  <li>Algunas ventanas sin etiqueta clara (p. ej. V-8, una V-2 alta) se modelan como vano genérico o no se modelan; el borde del vacío lateral se muestra con baranda de vidrio.</li>
@@ -256,6 +256,6 @@ body.fp #side,body.fp #panel{display:none}
 </div></div>
 <script>/*DATA*/</script>
 <script>/*APP*/</script>
-<div id="perfBox"><span id="fps">— fps</span><select id="qSel" title="Calidad gráfica" autocomplete="off"><option value="auto">Calidad: Auto</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select><span id="qLvl"></span><span id="glR" title="GPU usada por el navegador (WebGL)" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.75;font-weight:500"></span></div>
+<div id="perfBox"><span id="fps">— fps</span><select id="qSel" title="Calidad gráfica" autocomplete="off"><option value="auto">Calidad: Auto</option><option value="ultra">Ultra</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select><span id="qLvl"></span><span id="glR" title="GPU usada por el navegador (WebGL)" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.75;font-weight:500"></span></div>
 </body>
 </html>

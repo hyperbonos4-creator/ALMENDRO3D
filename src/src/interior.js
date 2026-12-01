@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { textTex } from './tex.js';
 import { buildFur7 } from './fur7.js';
 import { tropicalGeo, plantMats } from './style8.js';
+import { PARK_STAIR, PARK_CORE_Y } from './sotanoPlan.js';
 
 export const H = 2.5, DOORH = 2.1, H1 = 2.5; // v4: piso 1 en N+1.00 (PL_A006) → altura libre 2.50
 // Sin piso esquemático. El piso 1 es el sótano más un entrepiso: N−2.96 + 2.50 de altura libre + 0.20 de losa = N−0.26.
@@ -14,7 +15,7 @@ export const H = 2.5, DOORH = 2.1, H1 = 2.5; // v4: piso 1 en N+1.00 (PL_A006) �
 // Bajo = -0.073498 + 2.20 = 2.126502. Piso 1 = bajo + 0.20 = 2.326502.
 export const LEVY = { sot: -2.96, p1: 2.326502, p2: 5.026502, p3: 7.726502, p4: 10.426502, p5: 13.126502, p6: 15.826502 };
 export const FLOORS = ['sot', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
-export const FLABEL = { sot: 'S', p1: '1', p2: '2', p3: '3', p4: '4', p5: '5', p6: '6' };
+export const FLABEL = { sot: '1', p1: '2', p2: '3', p3: '4', p4: '5', p5: '6', p6: '7' };
 
 // ---------- geometría con color por vértice y UV mundo (triplanar simple) ----------
 class GB {
@@ -110,8 +111,10 @@ export function buildWorld(ctx) {
     gran: std({ map: T.gran, roughness: 0.18, metalness: 0.1 }),
     granV: std({ map: T.gran, vertexColors: true, roughness: 0.2, metalness: 0.05 }),
     glass: std({ color: 0x9fb8c6, metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
+    glassPark: std({ color: 0x7f9c98, metalness: 0.45, roughness: 0.04, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1 }),
     alu: std({ color: 0x3a3e43, metalness: 0.8, roughness: 0.35 }),
     rail: std({ color: 0x8e959c, metalness: 0.9, roughness: 0.3 }),
+    railB: std({ color: 0x1a1c1e, metalness: 0.65, roughness: 0.32 }),
     stair: std({ map: T.porc, vertexColors: true, roughness: 0.3 }),
     conc: std({ map: T.conc, roughness: 0.95 }),
     // v8: acabados de los renders
@@ -194,8 +197,8 @@ export function buildWorld(ctx) {
     const byMat = {};
     for (const r of I.rooms) { const k = FLOORMAT[r.type]; if (!k) continue; (byMat[k] = byMat[k] || []).push({ o: r.o, h: r.h || [] }); }
     byMat.tileL = I.hallFloor;
-    { const g = floorGeo(I.slab, 0.003, MI.porc.map, ao); TIP.meshes.push(mesh(g, MI.porc, false)); } // umbrales / zonas bajo vanos
-    for (const [k, polys] of Object.entries(byMat)) { const tex = MI[k].map; const g = floorGeo(polys, 0.006, tex, ao); if (g) TIP.meshes.push(mesh(g, MI[k], false)); }
+    { const g = floorGeo(I.slab, 0.003, MI.porc.map, ao); const m = mesh(g, MI.porc, false); m.userData.well = true; TIP.meshes.push(m); } // umbrales / zonas bajo vanos
+    for (const [k, polys] of Object.entries(byMat)) { const tex = MI[k].map; const g = floorGeo(polys, 0.006, tex, ao); if (g) { const m = mesh(g, MI[k], false); if (k === 'tileL') m.userData.hall = true; TIP.meshes.push(m); } }
     // losa típica con huecos (pozo, escalera, vacíos)
     TIP.slab = mergeGeometries([...I.slab, ...I.rooms.filter((r) => r.type === 'balcon')].map((p) => { const g = new THREE.ExtrudeGeometry(shapeOf(p), { depth: 0.2, bevelEnabled: false, curveSegments: 1 }); g.rotateX(-Math.PI / 2); g.translate(0, -0.2, 0); g.clearGroups(); return g.index ? g.toNonIndexed() : g; }));
     // cielo raso + luminarias por recinto
@@ -293,7 +296,7 @@ export function buildWorld(ctx) {
   const APTTYPE = { '01': 'Tipo 1', '02': 'Tipo 1', '03': 'Tipo 2', '04': 'Tipo 3' };
   const aptOfDoor = (d) => { const r = R.get(d.ra)?.apt ? R.get(d.ra) : R.get(d.rb); return r?.apt; };
   function plaques(levelId, parent) {
-    const fl = +levelId.slice(1);
+    const fl = +FLABEL[levelId];
     for (const d of I.doors.filter((q) => q.entry)) {
       const apt = aptOfDoor(d); if (!apt) continue;
       const t = textTex([{ t: String(fl * 100 + APTN[apt]), s: 88, w: 700, c: '#f4efe6' }, { t: 'APTO · ' + APTTYPE[apt].toUpperCase(), s: 26, w: 600, c: '#c9a77c', ls: 3 }], { w: 300, h: 200, y0: 22, bg: '#1d1f23', r: 14 });
@@ -357,9 +360,10 @@ export function buildWorld(ctx) {
 
   // ---------- señalización de hall/escalera por piso ----------
   function hallSigns(levelId, parent) {
-    const fl = levelId === 'p1' ? 1 : levelId === 'sot' ? 0 : +levelId.slice(1); const y0 = LEVY[levelId] - LEVY[levelId];
-    const name = levelId === 'sot' ? 'SÓTANO' : 'PISO ' + fl;
-    const add = (tex, w, h, x, y, z, nx, nz) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.1, transparent: true })); m.position.set(x, y0 + y, z); m.lookAt(x + nx, y0 + y, z + nz); parent.add(m); return m; };
+    const fl = +FLABEL[levelId]; const y0 = LEVY[levelId] - LEVY[levelId];
+    const name = levelId === 'sot' ? 'PISO 1 · PARQUEADERO' : 'PISO ' + fl;
+    const yLift = levelId === 'sot' ? PARK_CORE_Y - LEVY.sot : 0;
+    const add = (tex, w, h, x, y, z, nx, nz) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.1, transparent: true, side: THREE.DoubleSide })); m.position.set(x, y0 + y + yLift, z); m.lookAt(x + nx, y0 + y + yLift, z + nz); parent.add(m); return m; };
     if (/^p[1-6]$/.test(levelId)) {
       const t = textTex([{ t: String(fl), s: 150, w: 300, c: '#f4efe6' }, { t: 'PISO', s: 34, w: 600, c: '#c9a77c', ls: 10 }, { t: `APTOS ${fl}01 · ${fl}02 · ${fl}03 · ${fl}04`, s: 24, w: 500, c: '#d8d2c6', ls: 2 }], { w: 400, h: 330, y0: 14, bg: '#1d1f23', r: 18 });
       add(t, 0.48, 0.4, 21.92, 1.35, 8.705, 0, 1); // muro norte de la franja superior del hall, entre las ventanas altas
@@ -369,8 +373,9 @@ export function buildWorld(ctx) {
       add(d2, 0.42, 0.085, 21.92, 1.85, 8.705, 0, 1);
     }
     // escalera
-    const up = levelId === 'p6' ? 'Cubierta: fuera del recorrido' : `↑ ${levelId === 'sot' ? 'Piso 1' : 'Piso ' + (fl + 1)}`;
-    const dn = levelId === 'sot' ? '' : `↓ ${fl === 1 ? 'Sótano' : 'Piso ' + (fl - 1)}`;
+    const fi = FLOORS.indexOf(levelId);
+    const up = levelId === 'p6' ? 'Cubierta: fuera del recorrido' : '↑ Piso ' + FLABEL[FLOORS[fi + 1]];
+    const dn = levelId === 'sot' ? '' : '↓ Piso ' + FLABEL[FLOORS[fi - 1]];
     const ts = textTex([{ t: 'ESCALERA · ' + name, s: 34, w: 700, c: '#f4efe6', ls: 2 }, { t: up + (dn ? '    ' + dn : ''), s: 28, w: 500, c: '#c9a77c' }], { w: 600, h: 110, y0: 8, bg: '#1d1f23', r: 12 });
     add(ts, 0.62, 0.115, 21.0, 2.2, 9.71, 0, 1);
     // ascensor: rótulo de piso junto a la puerta
@@ -380,72 +385,112 @@ export function buildWorld(ctx) {
 
   // ====================== ESCALERA EN U (PL_A002: 2 tramos × 7 huellas 0,30 + descanso 1,00) ======================
   const ST = I.stair;
-  // Misma planta en U (tramo de 2.10 m). El numero de huellas cabe en ese largo.
-  // 16 contrahuellas entre pisos de 2.70 m (0.16875 m). Del sotano al piso 1,
-  // 5.3015 m en 30 contrahuellas iguales de 0.1767 m, huella 0.15 m.
-  function stairPair(a, b, nRiser = 16) {
+  // Misma planta en U (tramo de 2.10 m, 7 huellas de 0.30 m) en el parqueadero y en la torre.
+  // 16 contrahuellas. Entre pisos de 2.70 m salen de 0.16875 m. Del parqueadero al piso 2
+  // el desnivel es mayor, así que la contrahuella es más alta y las huellas calzan encima.
+  function stairPair(a, b, nRiser = 16, foot = ST) {
     const nt = nRiser / 2 - 1;
-    const tw = (ST.x1 - ST.x0) / nt;
+    const tw = (foot.x1 - foot.x0) / nt;
     const hr = (b - a) / nRiser;
-    return { a, b, hr, m: a + (nRiser / 2) * hr, nt, tw };
+    return { a, b, hr, m: a + (nRiser / 2) * hr, nt, tw, foot };
   }
   function stairY(P, x, z) {
+    const F = P.foot || ST;
     const NT = P.nt, TW = P.tw;
-    if (x < ST.x0 || x > ST.xl || z < ST.z0 || z > ST.z1) return null;
-    if (x >= ST.x1) return P.m;
-    if (z < ST.zm) { const k = Math.min(NT, Math.floor((x - ST.x0) / TW) + 1); return P.a + k * P.hr; }
-    const kk = Math.min(NT, Math.floor((ST.x1 - x) / TW) + 1); return P.m + kk * P.hr;
+    if (x < F.x0 || x > F.xl || z < F.z0 || z > F.z1) return null;
+    if (x >= F.x1) return P.m;
+    if (z < F.zm) { const k = Math.min(NT, Math.floor((x - F.x0) / TW) + 1); return P.a + k * P.hr; }
+    const kk = Math.min(NT, Math.floor((F.x1 - x) / TW) + 1); return P.m + kk * P.hr;
   }
   function stairGeo(P) {
+    const F = P.foot || ST;
     const B = new GB(1.2, 1.2); const Rl = new GB(), tc = C('#d8d6d0'), rc = C('#1a1a1a'), D = new GB(), sc = C('#333333');
     // Huella abierta: concreto claro de 5 cm en la cota de la planta (7 × 0,30 m) y zanca de acero #333.
     // La escalera sigue siendo la U del plano, no la zanca única del video.
     const TT = 0.05, NT = P.nt, TW = P.tw;
-    for (let k = 1; k <= NT; k++) { const xa = ST.x0 + (k - 1) * TW, xb = xa + TW, y = P.a + k * P.hr; B.box(xa, xb + 0.015, y - TT, y, ST.z0, ST.zm - 0.04, tc); }
-    B.box(ST.x1, ST.xl, P.m - TT, P.m, ST.z0, ST.z1, tc);
-    for (let kk = 1; kk <= NT; kk++) { const xb = ST.x1 - (kk - 1) * TW, xa = xb - TW, y = P.m + kk * P.hr; B.box(xa - 0.015, xb, y - TT, y, ST.zm + 0.04, ST.z1, tc); }
+    for (let k = 1; k <= NT; k++) { const xa = F.x0 + (k - 1) * TW, xb = xa + TW, y = P.a + k * P.hr; B.box(xa, xb + 0.015, y - TT, y, F.z0, F.zm - 0.04, tc); }
+    B.box(F.x1, F.xl, P.m - TT, P.m, F.z0, F.z1, tc);
+    for (let kk = 1; kk <= NT; kk++) { const xb = F.x1 - (kk - 1) * TW, xa = xb - TW, y = P.m + kk * P.hr; B.box(xa - 0.015, xb, y - TT, y, F.zm + 0.04, F.z1, tc); }
     const yA0 = P.a + P.hr - 0.1, yA1 = P.m - 0.1, yB1 = P.b - P.hr - 0.1;
-    D.bar([ST.x0, yA0, ST.z0 + 0.08], [ST.x1, yA1, ST.z0 + 0.08], 0.042, sc);
-    D.bar([ST.x0, yA0, ST.zm - 0.1], [ST.x1, yA1, ST.zm - 0.1], 0.042, sc);
-    D.bar([ST.x1, yA1, ST.zm + 0.1], [ST.x0 + TW, yB1, ST.zm + 0.1], 0.042, sc);
-    D.bar([ST.x1, yA1, ST.z1 - 0.08], [ST.x0 + TW, yB1, ST.z1 - 0.08], 0.042, sc);
-    D.bar([ST.x1, P.m - 0.1, ST.z0 + 0.08], [ST.xl - 0.05, P.m - 0.1, ST.z0 + 0.08], 0.042, sc);
-    D.bar([ST.x1, P.m - 0.1, ST.z1 - 0.08], [ST.xl - 0.05, P.m - 0.1, ST.z1 - 0.08], 0.042, sc);
-    D.bar([ST.xl - 0.06, P.m - 0.1, ST.z0 + 0.08], [ST.xl - 0.06, P.m - 0.1, ST.z1 - 0.08], 0.042, sc);
+    D.bar([F.x0, yA0, F.z0 + 0.08], [F.x1, yA1, F.z0 + 0.08], 0.042, sc);
+    D.bar([F.x0, yA0, F.zm - 0.1], [F.x1, yA1, F.zm - 0.1], 0.042, sc);
+    D.bar([F.x1, yA1, F.zm + 0.1], [F.x0 + TW, yB1, F.zm + 0.1], 0.042, sc);
+    D.bar([F.x1, yA1, F.z1 - 0.08], [F.x0 + TW, yB1, F.z1 - 0.08], 0.042, sc);
+    D.bar([F.x1, P.m - 0.1, F.z0 + 0.08], [F.xl - 0.05, P.m - 0.1, F.z0 + 0.08], 0.042, sc);
+    D.bar([F.x1, P.m - 0.1, F.z1 - 0.08], [F.xl - 0.05, P.m - 0.1, F.z1 - 0.08], 0.042, sc);
+    D.bar([F.xl - 0.06, P.m - 0.1, F.z0 + 0.08], [F.xl - 0.06, P.m - 0.1, F.z1 - 0.08], 0.042, sc);
     // pasamanos en el ojo de la escalera (eje z = zm) + balaustres anclados a cada huella
-    const hy = 0.9; const p0 = [ST.x0, P.a + P.hr + hy, ST.zm - 0.05], p1 = [ST.x1, P.m + hy, ST.zm - 0.05], q0 = [ST.x1, P.m + hy, ST.zm + 0.05], q1 = [ST.x0, P.b - P.hr + hy, ST.zm + 0.05];
+    const hy = 1.05; const p0 = [F.x0, P.a + P.hr + hy, F.zm - 0.05], p1 = [F.x1, P.m + hy, F.zm - 0.05], q0 = [F.x1, P.m + hy, F.zm + 0.05], q1 = [F.x0, P.b - P.hr + hy, F.zm + 0.05];
     Rl.bar(p0, p1, 0.022, rc); Rl.bar(q0, q1, 0.022, rc); Rl.bar(p1, q0, 0.022, rc);
-    for (let k = 1; k <= NT; k += 2) { const x = ST.x0 + (k - 0.5) * TW; Rl.bar([x, P.a + k * P.hr, ST.zm - 0.05], [x, P.a + k * P.hr + hy, ST.zm - 0.05], 0.012, rc); Rl.bar([ST.x1 - (k - 0.5) * TW, P.m + k * P.hr, ST.zm + 0.05], [ST.x1 - (k - 0.5) * TW, P.m + k * P.hr + hy, ST.zm + 0.05], 0.012, rc); }
-    Rl.bar([ST.x1 - 0.02, P.m, ST.zm - 0.05], [ST.x1 - 0.02, P.m + hy, ST.zm - 0.05], 0.014, rc); Rl.bar([ST.x1 - 0.02, P.m, ST.zm + 0.05], [ST.x1 - 0.02, P.m + hy, ST.zm + 0.05], 0.014, rc);
+    for (let k = 1; k <= NT; k += 2) { const x = F.x0 + (k - 0.5) * TW; Rl.bar([x, P.a + k * P.hr, F.zm - 0.05], [x, P.a + k * P.hr + hy, F.zm - 0.05], 0.012, rc); Rl.bar([F.x1 - (k - 0.5) * TW, P.m + k * P.hr, F.zm + 0.05], [F.x1 - (k - 0.5) * TW, P.m + k * P.hr + hy, F.zm + 0.05], 0.012, rc); }
+    Rl.bar([F.x1 - 0.02, P.m, F.zm - 0.05], [F.x1 - 0.02, P.m + hy, F.zm - 0.05], 0.014, rc); Rl.bar([F.x1 - 0.02, P.m, F.zm + 0.05], [F.x1 - 0.02, P.m + hy, F.zm + 0.05], 0.014, rc);
     // v7: barandas perimetrales continuas y ancladas (vidrio templado + pasamanos + parales), sin piezas sueltas
     const Gl = new GB(), gw = C('#ffffff');
-    const glassRun = (xa, ya, xb, yb, z, posts) => { // panel de vidrio que sigue la pendiente (ya/yb = nivel de pisada en cada extremo)
-      Gl.quad([xa, ya + 0.06, z], [xb, yb + 0.06, z], [xb, yb + 0.92, z], [xa, ya + 0.92, z], [0, 0, 1], gw);
-      Rl.bar([xa, ya + 0.96, z], [xb, yb + 0.96, z], 0.022, rc); Rl.bar([xa, ya + 0.04, z], [xb, yb + 0.04, z], 0.012, rc);
-      for (const t of posts) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; Rl.bar([x, y - 0.02, z], [x, y + 0.96, z], 0.016, rc); } };
-    const zo = ST.z0 + 0.03, zi = ST.z1 - 0.03;
-    glassRun(ST.x0 + 0.02, P.a + P.hr, ST.x1, P.m, zo, [0, 0.5, 1]); // tramo 1, lado del hall (z0)
-    glassRun(ST.x1, P.m, ST.xl - 0.02, P.m, zo, [0, 1]); // descanso, lado del hall
-    glassRun(ST.x1, P.m, ST.xl - 0.02, P.m, zi, [0, 1]); // descanso, lado del vacío técnico
-    glassRun(ST.x1, P.m, ST.x0 + 0.02, P.b - P.hr, zi, [0, 0.5, 1]); // tramo 2, lado del hall inferior (z1)
-    // muro de cierre bajo el tramo 1 y el descanso (lado del hall): tapa el hueco bajo la escalera, de la losa al intradós
-    const CW = new GB(1.5, 1.5), pc = C('#f1efea'); const ys = (x) => P.a - 0.16 + (P.m - P.a) * (x - ST.x0) / (ST.x1 - ST.x0);
-    const xs = ST.x0 + (0.16) * (ST.x1 - ST.x0) / (P.m - P.a); // donde el intradós cruza el nivel del hall
-    for (const z of [ST.z0 - 0.025, ST.z0 + 0.005]) { const nz = z < ST.z0 ? -1 : 1;
-      CW.quad([xs, P.a, z], [ST.x1, P.a, z], [ST.x1, ys(ST.x1), z], [xs, ys(xs), z], [0, 0, nz], pc);
-      CW.quad([ST.x1, P.a, z], [ST.xl, P.a, z], [ST.xl, P.m - 0.16, z], [ST.x1, P.m - 0.16, z], [0, 0, nz], pc); }
-    CW.quad([xs, ys(xs), ST.z0 - 0.025], [ST.x1, ys(ST.x1), ST.z0 - 0.025], [ST.x1, ys(ST.x1), ST.z0 + 0.005], [xs, ys(xs), ST.z0 + 0.005], (() => { const L = Math.hypot(P.m - P.a, ST.x1 - ST.x0); return [-(P.m - P.a) / L, (ST.x1 - ST.x0) / L, 0]; })(), pc);
-    return [mesh(B.geo(), MI.stair), mesh(D.geo(), MI.stairD), mesh(Rl.geo(), MI.rail), mesh(Gl.geo(), MI.glass, false), mesh(CW.geo(), MI.plaster)];
+    const glassRun = (xa, ya, xb, yb, z, posts) => { // vidrio hasta la baranda (1.05), el pasamanos apoyado encima, igual que la caja del parqueadero
+      Gl.quad([xa, ya + 0.02, z], [xb, yb + 0.02, z], [xb, yb + 1.05, z], [xa, ya + 1.05, z], [0, 0, 1], gw);
+      Rl.bar([xa, ya + 1.05, z], [xb, yb + 1.05, z], 0.03, rc); Rl.bar([xa, ya + 0.02, z], [xb, yb + 0.02, z], 0.012, rc);
+      for (const t of posts) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; Rl.bar([x, y + 0.02, z], [x, y + 1.05, z], 0.016, rc); } };
+    const zo = F.z0 + 0.03, zi = F.z1 - 0.03;
+    glassRun(F.x0 + 0.02, P.a + P.hr, F.x1, P.m, zo, [0, 0.5, 1]); // tramo 1, lado del hall (z0)
+    glassRun(F.x1, P.m, F.xl - 0.02, P.m, zo, [0, 1]); // descanso, lado del hall
+    glassRun(F.x1, P.m, F.xl - 0.02, P.m, zi, [0, 1]); // descanso, lado del vacío técnico
+    glassRun(F.x1, P.m, F.x0 + 0.02, P.b - P.hr, zi, [0, 0.5, 1]); // tramo 2, lado del hall inferior (z1)
+    const parts = [mesh(B.geo(), MI.stair), mesh(D.geo(), MI.stairD), mesh(Rl.geo(), F.land0 ? MI.railB : MI.rail), mesh(Gl.geo(), F.land0 ? MI.glassPark : MI.glass, false)];
+    // Parqueadero: el tramo queda abierto (huella, zanca y vidrio). El muro bajo el tramo
+    // no seguía el piso en pendiente y dejaba el hueco que se veía al pie.
+    if (!F.land0) {
+      const CW = new GB(1.5, 1.5), pc = C('#f1efea'); const ys = (x) => P.a - 0.16 + (P.m - P.a) * (x - F.x0) / (F.x1 - F.x0);
+      const xs = F.x0 + (0.16) * (F.x1 - F.x0) / (P.m - P.a);
+      for (const z of [F.z0 - 0.025, F.z0 + 0.005]) { const nz = z < F.z0 ? -1 : 1;
+        CW.quad([xs, P.a, z], [F.x1, P.a, z], [F.x1, ys(F.x1), z], [xs, ys(xs), z], [0, 0, nz], pc);
+        CW.quad([F.x1, P.a, z], [F.xl, P.a, z], [F.xl, P.m - 0.16, z], [F.x1, P.m - 0.16, z], [0, 0, nz], pc); }
+      CW.quad([xs, ys(xs), F.z0 - 0.025], [F.x1, ys(F.x1), F.z0 - 0.025], [F.x1, ys(F.x1), F.z0 + 0.005], [xs, ys(xs), F.z0 + 0.005], (() => { const L = Math.hypot(P.m - P.a, F.x1 - F.x0); return [-(P.m - P.a) / L, (F.x1 - F.x0) / L, 0]; })(), pc);
+      parts.push(mesh(CW.geo(), MI.plaster));
+    }
+    return parts;
   }
   // barandas de vidrio del hall hacia los tramos (en cada nivel)
   // v7: cerramiento de la caja de escalera en sótano y piso 1 (allí no hay muros de apartamento al oriente; antes se veía el exterior)
-  function stairEncl(parent, h) { const W = new GB(1.5, 1.5), pc = C('#f1efea'); W.box(ST.xl + 0.005, ST.xl + 0.155, 0.01, h, ST.z0 - 0.15, 12.75, pc); parent.add(mesh(W.geo(), MI.plaster)); }
-  function stairGuards(parent, y0, top = false) { // v7: en z0 solo donde no sube otro tramo (piso 7); en z1 protege la bajada del tramo inferior
-    const B = new GB(), G = new GB(), w = C('#ffffff');
-    for (const [z, xa, xb] of (top ? [[ST.z0 - 0.02, ST.x0, ST.xl], [ST.z1, ST.x0, ST.x1]] : [[ST.z1, ST.x0, ST.x1]])) { G.box(xa, xb, y0 + 0.05, y0 + 1.0, z - 0.006, z + 0.006, w); B.box(xa, xb, y0 + 1.0, y0 + 1.05, z - 0.025, z + 0.025, w); for (let x = xa; x <= xb + 0.01; x += (xb - xa) / 3) B.box(x - 0.02, x + 0.02, y0, y0 + 1.0, z - 0.02, z + 0.02, w); }
-    parent.add(mesh(B.geo(), MI.rail), mesh(G.geo(), MI.glass, false));
+  function stairEncl(parent, h, F = ST) {
+    const y0 = F.land0 ? PARK_CORE_Y - LEVY.sot : 0.01;
+    // En parqueadero el fondo oriente no existe: la escalera queda abierta, como en el render.
+    if (!F.land0) {
+      const W = new GB(1.5, 1.5), pc = C('#f1efea');
+      W.box(F.xl, F.xl + 0.12, 0.01, h, F.z0, F.z1, pc);
+      parent.add(mesh(W.geo(), MI.plaster));
+    }
+    const G = new GB(), R = new GB(), w = C('#ffffff'), ink = C('#1a1c1e');
+    const xGlass = F.x0;
+    const gmat = F.land0 ? MI.glassPark : MI.glass;
+    G.box(xGlass, F.xl, y0 + 0.02, y0 + 1.05, F.z0 - 0.012, F.z0 + 0.004, w);
+    G.box(F.land0 || F.x0, F.xl, y0 + 0.02, y0 + 1.05, F.z1 - 0.004, F.z1 + 0.012, w);
+    R.box(xGlass, F.xl, y0 + 1.02, y0 + 1.08, F.z0 - 0.02, F.z0 + 0.012, ink);
+    R.box(F.land0 || F.x0, F.xl, y0 + 1.02, y0 + 1.08, F.z1 - 0.012, F.z1 + 0.02, ink);
+    if (F.land0) {
+      for (let x = F.x0 + 0.2; x < F.xl - 0.08; x += 1.15) R.box(x - 0.012, x + 0.012, y0 + 0.02, y0 + 1.05, F.z0 - 0.018, F.z0 + 0.018, ink);
+      for (let x = (F.land0 || F.x0) + 0.2; x < F.xl - 0.08; x += 1.15) R.box(x - 0.012, x + 0.012, y0 + 0.02, y0 + 1.05, F.z1 - 0.018, F.z1 + 0.018, ink);
+      G.box(F.xl - 0.012, F.xl + 0.012, y0 + 0.02, y0 + 1.05, F.z0 + 0.04, F.z1 - 0.04, w);
+      R.box(F.xl - 0.022, F.xl + 0.022, y0 + 1.02, y0 + 1.08, F.z0, F.z1, ink);
+      for (let z = F.z0 + 0.35; z < F.z1 - 0.1; z += 0.7) R.box(F.xl - 0.016, F.xl + 0.016, y0 + 0.02, y0 + 1.05, z - 0.012, z + 0.012, ink);
+    }
+    parent.add(mesh(G.geo(), gmat, false), mesh(R.geo(), F.land0 ? MI.railB : MI.rail));
   }
-  const PAIRS = []; for (let i = 0; i < FLOORS.length - 1; i++) { const lo = FLOORS[i], hi = FLOORS[i + 1]; PAIRS.push({ lo, hi, ...stairPair(LEVY[lo], LEVY[hi], lo === 'sot' ? 30 : 16) }); }
+  function stairGuards(parent, y0, top = false, F = ST) {
+    if (F.land0) return;
+    const B = new GB(), G = new GB(), w = C('#ffffff'), ink = C('#1a1c1e');
+    for (const [z, xa, xb] of [[F.z0 - 0.02, F.x0, F.xl], [F.z1 + 0.02, F.x0, F.xl]]) {
+      G.box(xa, xb, y0 + 0.02, y0 + 1.05, z - 0.008, z + 0.008, w);
+      B.box(xa, xb, y0 + 1.02, y0 + 1.08, z - 0.022, z + 0.022, ink);
+      for (let x = xa + 0.2; x < xb - 0.05; x += 1.15) B.box(x - 0.014, x + 0.014, y0 + 0.02, y0 + 1.05, z - 0.016, z + 0.016, ink);
+    }
+    const land = y0 + 1.35;
+    G.box(F.xl - 0.012, F.xl + 0.012, land + 0.02, land + 1.05, F.z0 + 0.02, F.z1 - 0.02, w);
+    B.box(F.xl - 0.02, F.xl + 0.02, land + 1.02, land + 1.08, F.z0, F.z1, ink);
+    for (let z = F.z0 + 0.35; z < F.z1 - 0.1; z += 0.7) B.box(F.xl - 0.014, F.xl + 0.014, land + 0.02, land + 1.05, z - 0.012, z + 0.012, ink);
+    parent.add(mesh(B.geo(), MI.rail), mesh(G.geo(), MI.glass, false));
+    void top;
+  }
+  const PAIRS = []; for (let i = 0; i < FLOORS.length - 1; i++) { const lo = FLOORS[i], hi = FLOORS[i + 1]; const foot = lo === 'sot' ? PARK_STAIR : ST; const yLo = lo === 'sot' ? PARK_CORE_Y : LEVY[lo]; PAIRS.push({ lo, hi, ...stairPair(yLo, LEVY[hi], 16, foot) }); }
 
   // ====================== ASCENSOR (v7: cabina física, pozo con revestimiento, puertas de piso en cada nivel) ======================
   const SH = I.shaft, CB = I.cab, ED = I.edoor; // pozo 2.45×1.70; cabina; vano de puerta x 19.207–19.355, z 10.192–11.192
@@ -525,32 +570,37 @@ export function buildWorld(ctx) {
   }
   // ---------- pozo: revestimiento interior por nivel + puertas de piso, marco, umbral, botonera de llamada ----------
   const LAND = {};
-  function landing(levelId, parent) {
+  function landing(levelId, parent, sill = 0) {
     const i = FLOORS.indexOf(levelId), yTop = i < FLOORS.length - 1 ? LEVY[FLOORS[i + 1]] - LEVY[levelId] : H + 1.4, yBot = i === 0 ? -1.3 : 0;
     const g = new THREE.Group(); g.name = 'land_' + levelId; parent.add(g);
     // revestimiento del pozo (cajas delgadas = dos caras; 1 cm hacia dentro de los muros del plano → sin z-fighting)
-    const Sh = new GB(), k = C('#ffffff'), e = 0.01, t = 0.03;
+    const Sh = new GB(), k = C('#8d9094'), e = 0.01, t = 0.03;
+    // Pozo cerrado en todos los pisos. El único hueco es el vano de la puerta.
     Sh.box(SH[0] + e, SH[0] + e + t, yBot, yTop, SH[1] + e, SH[3] - e, k);
-    Sh.box(SH[0] + e, ED[0] - e, yBot, yTop, SH[1] + e, SH[1] + e + t, k); Sh.box(SH[0] + e, ED[0] - e, yBot, yTop, SH[3] - e - t, SH[3] - e, k);
+    Sh.box(SH[0] + e, ED[0] - e, yBot, yTop, SH[1] + e, SH[1] + e + t, k);
+    Sh.box(SH[0] + e, ED[0] - e, yBot, yTop, SH[3] - e - t, SH[3] - e, k);
+    Sh.box(ED[0] - t - 0.01, ED[0] - 0.004, sill + DOORH, yTop, SH[1] + e, SH[3] - e, k);
+    Sh.box(ED[0] - t - 0.01, ED[0] - 0.004, Math.max(yBot, sill), sill + DOORH, SH[1] + e, ED[2], k);
+    Sh.box(ED[0] - t - 0.01, ED[0] - 0.004, Math.max(yBot, sill), sill + DOORH, ED[3], SH[3] - e, k);
     if (i === 0) Sh.box(SH[0] + e, ED[0] - e, yBot - 0.05, yBot, SH[1] + e, SH[3] - e, k); // fondo del foso
     if (i === FLOORS.length - 1) Sh.box(SH[0] + e, ED[0] - e, yTop, yTop + 0.1, SH[1] + e, SH[3] - e, k); // losa de sala de máquinas
     g.add(mesh(Sh.geo(), MV.shaft, false, true));
     // marco (retornos que cubren el espesor del muro, arquitrabe a ras de la cara del hall), umbral y botonera
     const F = new GB(), cS = C('#1a1a1a'), cD = C('#3a3e43'), xa = ED[0] - 0.002, xb = ED[1], ja = 0.09;
-    F.box(xa, xb, 0, DOORH, ED[2] - 0.0, ED[2] + 0.02, cS); F.box(xa, xb, 0, DOORH, ED[3] - 0.02, ED[3], cS); F.box(xa, xb, DOORH, DOORH + 0.02, ED[2], ED[3], cS);
-    F.box(xb, xb + 0.018, 0, DOORH + 0.02 + ja, ED[2] - ja, ED[2] + 0.02, cS); F.box(xb, xb + 0.018, 0, DOORH + 0.02 + ja, ED[3] - 0.02, ED[3] + ja, cS); F.box(xb, xb + 0.018, DOORH + 0.02, DOORH + 0.02 + ja, ED[2] - ja, ED[3] + ja, cS);
-    F.box(xa, xb + 0.03, -0.01, 0.004, ED[2] + 0.02, ED[3] - 0.02, cD); // umbral de aluminio
-    F.box(xb, xb + 0.012, 0.98, 1.3, ED[3] + 0.17, ED[3] + 0.29, cS); // placa de llamada
-    F.box(xb, xb + 0.01, DOORH + 0.16, DOORH + 0.32, EZC - 0.16, EZC + 0.16, cD); // marco del indicador
+    F.box(xa, xb, sill, sill + DOORH, ED[2] - 0.0, ED[2] + 0.02, cS); F.box(xa, xb, sill, sill + DOORH, ED[3] - 0.02, ED[3], cS); F.box(xa, xb, sill + DOORH, sill + DOORH + 0.02, ED[2], ED[3], cS);
+    F.box(xb, xb + 0.018, sill, sill + DOORH + 0.02 + ja, ED[2] - ja, ED[2] + 0.02, cS); F.box(xb, xb + 0.018, sill, sill + DOORH + 0.02 + ja, ED[3] - 0.02, ED[3] + ja, cS); F.box(xb, xb + 0.018, sill + DOORH + 0.02, sill + DOORH + 0.02 + ja, ED[2] - ja, ED[3] + ja, cS);
+    F.box(xa, xb + 0.03, sill - 0.01, sill + 0.004, ED[2] + 0.02, ED[3] - 0.02, cD); // umbral de aluminio
+    F.box(xb, xb + 0.012, sill + 0.98, sill + 1.3, ED[3] + 0.17, ED[3] + 0.29, cS); // placa de llamada
+    F.box(xb, xb + 0.01, sill + DOORH + 0.16, sill + DOORH + 0.32, EZC - 0.16, EZC + 0.16, cD); // marco del indicador
     g.add(mesh(F.geo(), MV.sat, false, true));
     // hojas de piso (2, apertura central) — dentro del espesor del muro
     const hw = EHW + 0.015; const dl = new GB(), dr = new GB(), wd = C('#ffffff'), xd = ED[0] + 0.03;
-    dl.box(xd, xd + 0.022, 0.004, DOORH - 0.002, -hw, 0, wd); dr.box(xd, xd + 0.022, 0.004, DOORH - 0.002, 0, hw, wd);
+    dl.box(xd, xd + 0.022, sill + 0.004, sill + DOORH - 0.002, -hw, 0, wd); dr.box(xd, xd + 0.022, sill + 0.004, sill + DOORH - 0.002, 0, hw, wd);
     const L = mesh(dl.geo(), MV.door), Rr = mesh(dr.geo(), MV.door); L.position.z = EZC; Rr.position.z = EZC; g.add(L, Rr);
     // botón de llamada (se ilumina en ámbar cuando hay llamada registrada) e indicador de piso/dirección
     const bm = new THREE.MeshBasicMaterial({ color: 0xd8dde2, toneMapped: false });
-    const btn = new THREE.Mesh(new THREE.CircleGeometry(0.024, 24), bm); btn.position.set(xb + 0.0135, 1.14, ED[3] + 0.23); btn.rotation.y = Math.PI / 2; g.add(btn);
-    const im = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), indMat); im.position.set(xb + 0.0115, DOORH + 0.24, EZC); im.rotation.y = Math.PI / 2; g.add(im);
+    const btn = new THREE.Mesh(new THREE.CircleGeometry(0.024, 24), bm); btn.position.set(xb + 0.0135, sill + 1.14, ED[3] + 0.23); btn.rotation.y = Math.PI / 2; g.add(btn);
+    const im = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), indMat); im.position.set(xb + 0.0115, sill + DOORH + 0.24, EZC); im.rotation.y = Math.PI / 2; g.add(im);
     LAND[levelId] = { L, Rr, btn, bm, zc: EZC, half: hw, g };
   }
   EV.setDoorsVisual = () => {
@@ -599,13 +649,13 @@ export function buildWorld(ctx) {
     const l = lv(id); const int = new THREE.Group(); int.name = 'int_' + id; int.position.y = LEVY[id]; l.g.add(int);
     const E = { id, int, doors: [], y: LEVY[id] };
     if (/^p[1-6]$/.test(id)) {
-      TIP.meshes.forEach((m) => { const c = new THREE.Mesh(m.geometry, m.material); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; int.add(c); });
+      TIP.meshes.forEach((m) => { const c = new THREE.Mesh(m.geometry, m.material); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.userData = { ...m.userData }; int.add(c); });
       { const fg = new THREE.Group(); fg.name = 'fur'; int.add(fg); FUR.meshes.forEach((m) => { const c = new THREE.Mesh(m.geometry, m.material); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.userData = { ...m.userData }; fg.add(c); FUR.register(c); }); }
       signs.forEach((s) => int.add(s.clone()));
       const fr = mesh(DOORFRAME, MI.frame); int.add(fr);
       E.doors = makeDoors(id, int); plaques(id, int); E.bal = balcony(id, int); hallSigns(id, int); landing(id, int); stairGuards(int, 0, id === 'p6');
       E.ceil = new THREE.Group(); E.ceil.add(mesh(TIP.ceil, MI.ceil, true, true), mesh(TIP.lamps, MI.lamp, false, false)); if (TIP.cove) E.ceil.add(mesh(TIP.cove, MI.cove, false, false)); E.ceil.visible = false; int.add(E.ceil);
-    } else if (id === 'sot') { hallSigns(id, int); landing(id, int); stairEncl(int, LEVY.p1 - LEVY.sot - 0.2); const g = new THREE.Group(); int.add(g); stairGuards(g, 0); g.children.forEach((c) => { c.visible = true; }); }
+    } else if (id === 'sot') { hallSigns(id, int); landing(id, int, PARK_CORE_Y - LEVY.sot); stairEncl(int, LEVY.p1 - LEVY.sot - 0.2, PARK_STAIR); const g = new THREE.Group(); g.position.y = PARK_CORE_Y - LEVY.sot; int.add(g); stairGuards(g, 0, false, PARK_STAIR); g.children.forEach((c) => { c.visible = true; }); }
     // escalera hacia el nivel superior (pertenece a este nivel)
     const P = PAIRS.find((p) => p.lo === id); if (P) stairGeo(P).forEach((m) => { m.position.y = -LEVY[id]; int.add(m); });
     LEV[id] = E;
@@ -615,7 +665,7 @@ export function buildWorld(ctx) {
     const t = textTex([{ t: 'ACCESO A CUBIERTA', s: 34, w: 700, c: '#f4efe6', ls: 3 }, { t: 'fuera del recorrido', s: 26, w: 500, c: '#c9a77c' }], { w: 512, h: 100, y0: 10, bg: '#1d1f23', r: 10 });
     const B = new GB(), w = C('#ffffff'); B.box(ST.x0 - 0.02, ST.x0 + 0.02, 0, 1.0, ST.z0, ST.zm, w); B.box(ST.x0 - 0.03, ST.x0 + 0.03, 1.0, 1.05, ST.z0, ST.zm, w);
     LEV.p6.int.add(mesh(B.geo(), MI.rail)); const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.098), new THREE.MeshBasicMaterial({ map: t })); m.position.set(ST.x0 - 0.035, 0.8, (ST.z0 + ST.zm) / 2); m.rotation.y = -Math.PI / 2; LEV.p6.int.add(m);
-    const B2 = new GB(); B2.box(ST.x0 - 0.02, ST.x0 + 0.02, 0, 1.0, ST.zm, ST.z1, w); LEV.sot.int.add(mesh(B2.geo(), MI.rail));
+    const B2 = new GB(); B2.box(PARK_STAIR.x0 - 0.02, PARK_STAIR.x0 + 0.02, 0, 1.0, PARK_STAIR.zm, PARK_STAIR.z1, w); LEV.sot.int.add(mesh(B2.geo(), MI.rail));
   }
 
   // ====================== datos para el recorrido ======================

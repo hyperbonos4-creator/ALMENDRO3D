@@ -44,6 +44,29 @@ export function makeTex8() {
     for (const fx of [0.125, 0.375, 0.625, 0.875]) for (const fy of [0.25, 0.75]) { const x = fx * w, y = fy * h; const gr = g.createRadialGradient(x, y, 0, x, y, 11); gr.addColorStop(0, 'rgba(70,70,68,0.95)'); gr.addColorStop(0.45, 'rgba(95,95,92,0.8)'); gr.addColorStop(0.62, 'rgba(235,235,230,0.6)'); gr.addColorStop(1, 'rgba(235,235,230,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 11, 0, 6.3); g.fill(); }
   }));
   T.concTie.repeat.set(1 / 2.4, 1 / 1.2);
+  // mismo concreto de formaleta, sin pasatubos: el muro se lee por junta y veta, no por agujeros negros
+  T.concBoard = tex(cvs(1024, 512, (g, w, h) => {
+    g.fillStyle = '#d9d7d2'; g.fillRect(0, 0, w, h);
+    blotch(g, w, h, 80, 24, 150, ['rgba(255,255,255,A)', 'rgba(168,166,158,A)'], 0.2);
+    grain(g, w, h, 14);
+    g.strokeStyle = 'rgba(96,94,88,0.16)'; g.lineWidth = 1;
+    const boards = 16; for (let i = 1; i < boards; i++) { const x = i * w / boards; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    g.strokeStyle = 'rgba(80,78,74,0.4)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
+    g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 1; g.strokeRect(4, 4, w - 8, h - 8);
+  }));
+  T.concBoard.repeat.set(1 / 2.4, 1 / 1.2);
+  // cielo del parqueadero: retícula de 60 cm, clara, para que la losa no sea un plano muerto
+  T.ceilTile = tex(cvs(512, 512, (g, w, h) => {
+    g.fillStyle = '#c8c4bc'; g.fillRect(0, 0, w, h);
+    const n = 2, s = w / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = 236 + Math.floor((rnd() - 0.5) * 10);
+      g.fillStyle = `rgb(${c},${c - 1},${c - 4})`;
+      g.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
+    }
+    grain(g, w, h, 5);
+  }));
+  T.ceilTile.repeat.set(1 / 1.2, 1 / 1.2);
   // piso de concreto liso del sótano (4 m) con juntas de corte
   T.concFloor = tex(cvs(512, 512, (g, w, h) => { g.fillStyle = '#a3a3a0'; g.fillRect(0, 0, w, h); blotch(g, w, h, 80, 25, 120, ['rgba(255,255,255,A)', 'rgba(110,110,106,A)'], 0.2); grain(g, w, h, 14);
     g.strokeStyle = 'rgba(70,70,68,0.55)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0.8); g.lineTo(w, 0.8); g.moveTo(0.8, 0); g.lineTo(0.8, h); g.stroke(); }));

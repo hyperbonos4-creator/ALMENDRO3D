@@ -1,0 +1,24 @@
+{
+  "name": "visionyx-escritorio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VISIONYX Escritorio v0.1 — visor de planos y modelo 3D. Se revisa en el navegador; el empaquetado Windows queda para después.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test shared/*.test.ts"
+  },
+  "dependencies": {
+    "pdfjs-dist": "4.10.38",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.6"
+  }
+}

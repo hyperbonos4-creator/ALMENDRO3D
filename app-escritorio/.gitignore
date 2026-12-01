@@ -1,0 +1,6 @@
+node_modules/
+dist-web/
+*.pdf
+*.vxproj
+.DS_Store
+*.log
